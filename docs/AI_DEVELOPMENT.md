@@ -4,12 +4,15 @@
 - Milestone 0: Foundation — in progress.
 - AI development branch: feature/ai-foundation.
 - Verified locally: Python 3.13.5 on an Intel Mac.
-- Experiment request validation: implemented.
-- Six validator tests: passing.
+- Experiment request schema validation: implemented.
+- Configurable resource ceiling checks: implemented.
+- Example experiment request: implemented and validated.
+- Twelve request and resource-policy tests: passing.
 - Experiment execution and platform integration: not implemented.
+- Runtime resource enforcement: not implemented.
 
 ## Setup
-Run from the repository root.
+Run all commands from the repository root.
 
 Create a local environment:
 ```bash
@@ -33,14 +36,18 @@ python -m pip check
 ```
 
 Each developer creates their own environment.
+The .venv folder is excluded from Git.
 Cross-platform installation has not yet been verified.
 
 ## Tests
+Run the complete current test suite:
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-Current coverage:
+Expected: 12 tests pass.
+
+### Request Schema Tests
 - Valid request accepted.
 - Missing required field rejected.
 - Invalid UUID rejected.
@@ -48,31 +55,112 @@ Current coverage:
 - Unexpected field rejected.
 - Duplicate parent IDs rejected.
 
-## Using the Validator
-```python
-from backend.core.validation import validate_experiment_request
+### Resource Policy Tests
+- Example request accepted.
+- Requests at exact resource ceilings accepted.
+- Requests exceeding each resource ceiling rejected.
+- Custom resource policy applied.
+- Invalid policy settings rejected.
+- Malformed requests return schema errors before resource checks.
 
-errors = validate_experiment_request(payload)
+## Using the Submission Validator
+This runnable example loads the synthetic example request.
+Its IDs do not refer to actual database records.
+
+```python
+import json
+from pathlib import Path
+
+from backend.core.policy import (
+    ResourcePolicy,
+    validate_experiment_submission,
+)
+
+payload = json.loads(
+    Path("contracts/examples/experiment-request.v1.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+policy = ResourcePolicy()
+errors = validate_experiment_submission(payload, policy)
+
 if errors:
-    # Reject the request and report structured errors.
-    ...
+    print("Request rejected:", errors)
 else:
-    # Continue with ownership, policy, and budget checks.
-    ...
+    print("Schema and resource-policy checks passed.")
 ```
 
-An empty error list means the request matches the schema.
-It does not authorize execution or verify referenced database records.
+Validation follows this order:
+1. Check required fields, types, UUID formats, and schema constraints.
+2. If schema validation fails, return its errors immediately.
+3. Compare requested resources against the configured ceilings.
+4. Return an empty list if both stages pass.
+
+An empty error list does not authorize execution.
+It does not verify database records, project ownership, pipeline
+compatibility, or the remaining search budget.
+
+## Resource Policy
+Default ceilings for small development runs:
+- Timeout: 300 seconds.
+- Memory: 1024 MB.
+- CPU threads: 2.
+
+Each ceiling must be a positive integer.
+Booleans are not accepted as policy integers.
+
+Configure different ceilings explicitly:
+```python
+from backend.core.policy import ResourcePolicy
+
+policy = ResourcePolicy(
+    max_timeout_seconds=120,
+    max_memory_limit_mb=512,
+    max_cpu_threads=1,
+)
+```
+
+These settings are configured limits, not measurements of available
+hardware resources.
+
+The current implementation rejects requests exceeding these ceilings.
+It does not reserve resources or enforce limits during training.
+Runtime enforcement belongs to the future experiment worker.
 
 ## Important Files
-- contracts/experiment-request.v1.schema.json: request format.
-- backend/core/validation.py: validation implementation.
-- tests/test_experiment_request.py: automated checks.
-- docs/EXPERIMENT_SCHEMA.md: intended experiment lifecycle.
-- requirements-ai.txt: installed dependency versions.
+- contracts/experiment-request.v1.schema.json:
+  Machine-readable experiment request contract.
+- contracts/examples/experiment-request.v1.json:
+  Synthetic example request for validation and integration development.
+- backend/core/validation.py:
+  JSON Schema validation with UUID format checks.
+- backend/core/policy.py:
+  Configurable resource ceilings and submission validation.
+- tests/test_experiment_request.py:
+  Request schema tests.
+- tests/test_resource_policy.py:
+  Resource policy tests.
+- docs/ARCHITECTURE.md:
+  Planned architecture and component ownership.
+- docs/EXPERIMENT_SCHEMA.md:
+  Intended experiment record and lifecycle.
+- requirements-ai.txt:
+  Snapshot of installed AI dependency versions.
+
+The experiment request schema is implemented.
+The full experiment result record and lifecycle remain planned.
+
+## Git Workflow
+- Develop AI changes on feature branches.
+- Keep secrets, local datasets, and generated artifacts out of Git.
+- Run relevant tests before committing implementation changes.
+- Commit related code, tests, contracts, and documentation together.
+- Push commits to the working feature branch for review.
+- Changes on a feature branch are not automatically merged into main.
 
 ## Next Work
-1. Add a reusable example request for platform integration.
-2. Implement configurable execution policies and resource ceilings.
-3. Define and validate the initial pipeline representation.
+1. Define and validate the initial pipeline representation.
+2. Implement remaining configuration and integration contracts.
+3. Verify the first integration with the platform layer.
 4. Complete remaining foundation requirements before closing Milestone 0.

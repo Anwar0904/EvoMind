@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EvoMind Pipeline Specification v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_type",
+    "preprocessing",
+    "model"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "task_type": {
+      "const": "classification"
+    },
+    "preprocessing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["numeric", "categorical"],
+      "properties": {
+        "numeric": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["imputer", "scaler"],
+          "properties": {
+            "imputer": {
+              "const": "median"
+            },
+            "scaler": {
+              "enum": ["standard", "none"]
+            }
+          }
+        },
+        "categorical": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["imputer", "encoder", "handle_unknown"],
+          "properties": {
+            "imputer": {
+              "const": "most_frequent"
+            },
+            "encoder": {
+              "const": "one_hot"
+            },
+            "handle_unknown": {
+              "const": "ignore"
+            }
+          }
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "hyperparameters"],
+      "properties": {
+        "name": {
+          "const": "logistic_regression"
+        },
+        "hyperparameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["C", "max_iter", "class_weight"],
+          "properties": {
+            "C": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "max_iter": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "class_weight": {
+              "enum": [null, "balanced"]
+            }
+          }
+        }
+      }
+    }
+  }
+}

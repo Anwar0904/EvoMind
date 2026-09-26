@@ -7,7 +7,7 @@
 - Experiment request schema validation: implemented.
 - Configurable resource ceiling checks: implemented.
 - Example experiment request: implemented and validated.
-- Twelve request and resource-policy tests: passing.
+- Test suite: 22 tests covering requests, resource policies, and pipelines.
 - Experiment execution and platform integration: not implemented.
 - Runtime resource enforcement: not implemented.
 
@@ -45,7 +45,7 @@ Run the complete current test suite:
 python -m unittest discover -s tests -v
 ```
 
-Expected: 12 tests pass.
+Expected: 22 tests pass.
 
 ### Request Schema Tests
 - Valid request accepted.
@@ -160,7 +160,27 @@ The full experiment result record and lifecycle remain planned.
 - Changes on a feature branch are not automatically merged into main.
 
 ## Next Work
-1. Define and validate the initial pipeline representation.
+1. Implement the first pipeline builder using the validated representation.
 2. Implement remaining configuration and integration contracts.
 3. Verify the first integration with the platform layer.
 4. Complete remaining foundation requirements before closing Milestone 0.
+
+## Pipeline Validation
+The initial configuration supports tabular classification with
+logistic regression, numeric imputation and optional scaling,
+and categorical imputation with one-hot encoding.
+
+Implemented files:
+- contracts/pipeline.v1.schema.json
+- contracts/examples/pipeline.v1.json
+- backend/ml/validation.py
+- tests/test_pipeline_validation.py
+
+validate_pipeline(payload) returns structured errors.
+An empty list means the configuration passes the implemented checks.
+
+Checks cover required fields, supported choices, parameter constraints,
+unexpected fields, and non-finite numbers.
+
+Dataset compatibility, model construction, fitting, and runtime
+resource enforcement are not implemented yet.

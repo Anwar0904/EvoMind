@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "task_type": "classification",
+  "preprocessing": {
+    "numeric": {
+      "imputer": "median",
+      "scaler": "standard"
+    },
+    "categorical": {
+      "imputer": "most_frequent",
+      "encoder": "one_hot",
+      "handle_unknown": "ignore"
+    }
+  },
+  "model": {
+    "name": "logistic_regression",
+    "hyperparameters": {
+      "C": 1.0,
+      "max_iter": 500,
+      "class_weight": null
+    }
+  }
+}

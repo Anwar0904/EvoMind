@@ -12,6 +12,7 @@ from sklearn.datasets import load_breast_cancer
 
 from backend.evaluation.metrics import evaluate_classification
 from backend.evaluation.splitting import split_classification_data
+from backend.experiments.provenance import collect_code_provenance
 from backend.experiments.storage import LocalExperimentStore
 from backend.ml.prediction import predict_classification_pipeline
 from backend.ml.training import train_classification_pipeline
@@ -124,11 +125,12 @@ def main() -> None:
             "numpy": version("numpy"),
             "scipy": version("scipy"),
         },
+        "code_provenance": collect_code_provenance(PROJECT_ROOT),
         "limitations": [
             "Development demo, not a research benchmark.",
             "No final untouched test-set evaluation.",
             "Model artifact is not saved.",
-            "Code provenance is not yet recorded.",
+            "A dirty working tree is flagged, not captured as a source snapshot.",
             "Runtime resource limits are not enforced.",
         ],
     }

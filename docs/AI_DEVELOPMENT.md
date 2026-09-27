@@ -23,7 +23,7 @@ Implemented:
 - Accuracy and macro F1 evaluation.
 - Local end-to-end classification demonstration.
 
-Latest verified test suite: 101 tests passed.
+Latest verified test suite on macOS: 119 tests passed.
 
 Not yet implemented:
 - Persistent experiment tracking and model storage.
@@ -69,7 +69,7 @@ Cross-platform installation has not yet been verified.
 python -m unittest discover -s tests -v
 ```
 
-Expected: 101 tests pass.
+Expected: 119 tests pass.
 
 Test groups:
 - Experiment request validation: 6.
@@ -82,6 +82,9 @@ Test groups:
 - Prediction entry point: 8.
 - Stratified splitting: 10.
 - Classification metrics: 10.
+- Local experiment storage: 9.
+- Experiment result validation: 14.
+- Code provenance: 4.
 
 ## Experiment Request Validation
 
@@ -308,6 +311,19 @@ It is not a comparative EvoMind research benchmark or final
 untouched test-set evaluation.
 
 The demo saves local JSON records containing configuration, split row IDs, dataset fingerprint, metrics, and package versions. The fitted model is not saved.
+
+## Code Provenance
+
+Files: backend/experiments/provenance.py and tests/test_provenance.py
+
+The local demo records the Git commit, whether tracked or untracked
+changes exist, and the SHA-256 hash of requirements-ai.txt.
+When Git metadata is unavailable, it records null values instead of
+inventing a commit. Four provenance tests cover these behaviors.
+
+A dirty-tree flag does not preserve the changed source code. The
+requirements hash does not prove that installed packages match the file.
+The demo records installed package versions separately.
 
 ## Git Workflow
 

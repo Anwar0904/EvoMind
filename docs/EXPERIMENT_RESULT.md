@@ -7,7 +7,7 @@
 - Tests: tests/test_experiment_result.py
 
 Fourteen result-validation tests passed.
-The full project suite currently contains 115 passing tests.
+The full project suite currently contains 119 passing tests.
 
 ## Purpose
 

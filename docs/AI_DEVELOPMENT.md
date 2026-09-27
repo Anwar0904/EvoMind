@@ -7,7 +7,7 @@
 - Experiment request schema validation: implemented.
 - Configurable resource ceiling checks: implemented.
 - Example experiment request: implemented and validated.
-- Test suite: 30 tests covering requests, resource policies, pipeline validation, and pipeline construction.
+- Test suite: 64 tests covering requests, resource policies, pipelines, training inputs, and validated training.
 - Experiment execution and platform integration: not implemented.
 - Runtime resource enforcement: not implemented.
 
@@ -45,7 +45,7 @@ Run the complete current test suite:
 python -m unittest discover -s tests -v
 ```
 
-Expected: 30 tests pass.
+Expected: 64 tests pass.
 
 ### Request Schema Tests
 - Valid request accepted.
@@ -160,7 +160,7 @@ The full experiment result record and lifecycle remain planned.
 - Changes on a feature branch are not automatically merged into main.
 
 ## Next Work
-1. Add dataset input checks and test empty-column edge cases.
+1. Add a prediction entry point with consistent input normalization.
 2. Implement remaining configuration and integration contracts.
 3. Verify the first integration with the platform layer.
 4. Complete remaining foundation requirements before closing Milestone 0.
@@ -183,8 +183,8 @@ Checks cover required fields, supported choices, parameter constraints,
 unexpected fields, and non-finite numbers.
 
 Model construction, fitting, and prediction are implemented and tested
-on synthetic data. Dataset compatibility checks and runtime resource
-enforcement remain pending.
+on synthetic data. Basic training-data checks are implemented. Broader dataset policies
+and runtime resource enforcement remain pending.
 
 ## Initial Pipeline Builder
 - Implementation: backend/ml/builder.py
@@ -200,3 +200,42 @@ Eight builder tests cover:
 
 This is a functional implementation check, not a research benchmark.
 The complete experiment worker and platform integration remain pending.
+
+## Validated Training
+Implementation:
+- backend/ml/data_validation.py
+- backend/ml/training.py
+
+Tests:
+- tests/test_data_validation.py
+- tests/test_feature_validation.py
+- tests/test_training.py
+
+Use train_classification_pipeline() to validate inputs before fitting.
+
+Implemented checks include:
+- Feature and target container types.
+- Row counts and index alignment.
+- Unique row indexes and feature names.
+- Missing, unsupported, continuous, or single-class targets.
+- Named target columns mistakenly included in features.
+- Selected column existence and uniqueness.
+- Supported numeric and text categorical values.
+- Non-finite numeric feature values.
+- Entirely missing selected training columns.
+
+Missing feature cells are allowed.
+Entirely missing selected training columns are rejected.
+Target-name checking does not detect every form of data leakage.
+
+Training copies selected columns and normalizes supported missing-value
+representations before fitting. Caller data remains unchanged.
+
+TrainingInputError exposes structured errors through its errors attribute.
+Invalid pipeline recipes are rejected by the builder with ValueError.
+
+The returned object is a fitted scikit-learn Pipeline.
+A consistent prediction-normalization entry point is still pending.
+
+Dataset splitting, evaluation, runtime resource enforcement, experiment
+tracking, and platform integration remain pending.

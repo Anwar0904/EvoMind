@@ -103,8 +103,9 @@ The caller supplies feature data and target separately when fitting.
 The caller must exclude the target from selected feature columns.
 
 Unselected columns are dropped.
-Entirely missing training columns are configured to be dropped by
-the imputers. Dedicated edge-case testing is still pending.
+The low-level imputers are configured to drop entirely missing columns.
+The validated training entry point rejects entirely missing selected
+training columns before building or fitting. This rejection is tested.
 
 The builder does not automatically detect column types.
 It does not perform splitting, dataset quality checks, resource
@@ -112,3 +113,22 @@ enforcement, or experiment tracking.
 
 The configured ColumnTransformer uses n_jobs=1.
 This does not enforce a process-wide CPU-thread limit.
+
+## Training Entry Point
+File: backend/ml/training.py
+
+train_classification_pipeline() checks training inputs and selected
+features, builds the pipeline, and fits it.
+
+Use this entry point for training rather than calling the builder
+and fit() directly when input validation is required.
+
+Initial categorical inputs must contain text or missing values.
+Numeric inputs must contain supported real numbers or missing values.
+The target must contain at least two valid classification classes.
+
+Feature and target indexes must match in order and be unique.
+The target must be excluded from the feature table.
+
+The function copies and normalizes selected training features.
+Prediction normalization will be implemented separately.

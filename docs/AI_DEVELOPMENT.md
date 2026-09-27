@@ -7,7 +7,7 @@
 - Experiment request schema validation: implemented.
 - Configurable resource ceiling checks: implemented.
 - Example experiment request: implemented and validated.
-- Test suite: 22 tests covering requests, resource policies, and pipelines.
+- Test suite: 30 tests covering requests, resource policies, pipeline validation, and pipeline construction.
 - Experiment execution and platform integration: not implemented.
 - Runtime resource enforcement: not implemented.
 
@@ -45,7 +45,7 @@ Run the complete current test suite:
 python -m unittest discover -s tests -v
 ```
 
-Expected: 22 tests pass.
+Expected: 30 tests pass.
 
 ### Request Schema Tests
 - Valid request accepted.
@@ -160,7 +160,7 @@ The full experiment result record and lifecycle remain planned.
 - Changes on a feature branch are not automatically merged into main.
 
 ## Next Work
-1. Implement the first pipeline builder using the validated representation.
+1. Add dataset input checks and test empty-column edge cases.
 2. Implement remaining configuration and integration contracts.
 3. Verify the first integration with the platform layer.
 4. Complete remaining foundation requirements before closing Milestone 0.
@@ -182,5 +182,21 @@ An empty list means the configuration passes the implemented checks.
 Checks cover required fields, supported choices, parameter constraints,
 unexpected fields, and non-finite numbers.
 
-Dataset compatibility, model construction, fitting, and runtime
-resource enforcement are not implemented yet.
+Model construction, fitting, and prediction are implemented and tested
+on synthetic data. Dataset compatibility checks and runtime resource
+enforcement remain pending.
+
+## Initial Pipeline Builder
+- Implementation: backend/ml/builder.py
+- Tests: tests/test_pipeline_builder.py
+- Verified packages: pandas 3.0.6 and scikit-learn 1.9.1
+
+Eight builder tests cover:
+- Training and prediction with missing values and unseen categories.
+- Prediction leaving fitted preprocessing statistics unchanged.
+- Unselected columns not affecting predictions.
+- Numeric-only and categorical-only pipelines.
+- Rejection of duplicate columns, empty selections, and invalid recipes.
+
+This is a functional implementation check, not a research benchmark.
+The complete experiment worker and platform integration remain pending.

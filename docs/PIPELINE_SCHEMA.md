@@ -1,6 +1,6 @@
 # EvoMind Pipeline Representation
 
-Status: pipeline schema, example, and validator are implemented. The pipeline builder is not implemented.
+Status: pipeline schema, example, validator, and initial builder are implemented. Fitting and prediction have been tested on synthetic data.
 
 ## Purpose
 A pipeline specification describes how to transform input features
@@ -87,3 +87,28 @@ Compute its configuration hash using a documented canonical JSON format.
 Record the builder version and dependency versions with each experiment.
 The specification alone does not guarantee identical results across
 different software or hardware environments.
+
+## Implemented Builder
+File: backend/ml/builder.py
+
+build_pipeline() accepts a validated specification and explicit lists
+of numeric and categorical feature columns.
+
+It returns an unfitted scikit-learn Pipeline containing:
+- Numeric imputation and optional standard scaling.
+- Categorical imputation and sparse one-hot encoding.
+- Logistic regression using the lbfgs solver.
+
+The caller supplies feature data and target separately when fitting.
+The caller must exclude the target from selected feature columns.
+
+Unselected columns are dropped.
+Entirely missing training columns are configured to be dropped by
+the imputers. Dedicated edge-case testing is still pending.
+
+The builder does not automatically detect column types.
+It does not perform splitting, dataset quality checks, resource
+enforcement, or experiment tracking.
+
+The configured ColumnTransformer uses n_jobs=1.
+This does not enforce a process-wide CPU-thread limit.

@@ -23,7 +23,7 @@ Implemented:
 - Accuracy and macro F1 evaluation.
 - Local end-to-end classification demonstration.
 
-Latest verified test suite: 92 tests passed.
+Latest verified test suite: 101 tests passed.
 
 Not yet implemented:
 - Persistent experiment tracking and model storage.
@@ -69,7 +69,7 @@ Cross-platform installation has not yet been verified.
 python -m unittest discover -s tests -v
 ```
 
-Expected: 92 tests pass.
+Expected: 101 tests pass.
 
 Test groups:
 - Experiment request validation: 6.
@@ -307,7 +307,7 @@ This demonstrates the local ML workflow.
 It is not a comparative EvoMind research benchmark or final
 untouched test-set evaluation.
 
-The demo does not persist models, split identities, or results.
+The demo saves local JSON records containing configuration, split row IDs, dataset fingerprint, metrics, and package versions. The fitted model is not saved.
 
 ## Git Workflow
 
@@ -326,3 +326,14 @@ The demo does not persist models, split identities, or results.
 4. Complete remaining foundation requirements.
 
 Milestone 0 remains in progress.
+
+## Local Experiment Storage
+
+Implementation: backend/experiments/storage.py
+Tests: tests/test_experiment_storage.py
+
+Nine storage tests passed. Records are stored in artifacts/experiments/.
+Existing records cannot be overwritten through the store.
+Publishing uses hard links and requires filesystem support.
+Generated records are ignored by Git and are not backed up by git push.
+This is local demo storage; full experiment tracking and PostgreSQL integration remain pending.

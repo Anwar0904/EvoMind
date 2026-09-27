@@ -1,20 +1,42 @@
 # EvoMind AI Development
 
 ## Current State
-- Milestone 0: Foundation — in progress.
-- AI development branch: feature/ai-foundation.
-- Verified locally: Python 3.13.5 on an Intel Mac.
-- Experiment request schema validation: implemented.
-- Configurable resource ceiling checks: implemented.
-- Example experiment request: implemented and validated.
-- Test suite: 64 tests covering requests, resource policies, pipelines, training inputs, and validated training.
-- Experiment execution and platform integration: not implemented.
-- Runtime resource enforcement: not implemented.
 
-## Setup
-Run all commands from the repository root.
+Milestone 0 — Foundation: in progress.
 
-Create a local environment:
+Working branch: feature/ai-foundation.
+
+Verified local environment:
+- Intel Mac.
+- Python 3.13.5.
+- pandas 3.0.6.
+- scikit-learn 1.9.1.
+
+Implemented:
+- Experiment request schema and validation.
+- Configurable resource-request ceilings.
+- Initial classification pipeline schema and validation.
+- Preprocessing and logistic-regression pipeline builder.
+- Training-data validation.
+- Validated training and prediction entry points.
+- Reproducible stratified training/validation split.
+- Accuracy and macro F1 evaluation.
+- Local end-to-end classification demonstration.
+
+Latest verified test suite: 92 tests passed.
+
+Not yet implemented:
+- Persistent experiment tracking and model storage.
+- Runtime resource enforcement.
+- Platform integration.
+- LLM agents, experiment memory, and evolutionary search.
+- Final research evaluation.
+
+## Environment Setup
+
+Run commands from the EvoMind repository root.
+
+Create the environment:
 ```bash
 python3 -m venv .venv
 ```
@@ -29,213 +51,278 @@ Activate on Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install the recorded AI dependencies:
+Install recorded dependencies:
 ```bash
 python -m pip install -r requirements-ai.txt
 python -m pip check
 ```
 
 Each developer creates their own environment.
-The .venv folder is excluded from Git.
+The .venv directory is excluded from Git.
+
+requirements-ai.txt records installed package versions.
 Cross-platform installation has not yet been verified.
 
-## Tests
-Run the complete current test suite:
+## Run Tests
+
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-Expected: 64 tests pass.
+Expected: 92 tests pass.
 
-### Request Schema Tests
-- Valid request accepted.
-- Missing required field rejected.
-- Invalid UUID rejected.
-- Invalid CPU thread values rejected.
-- Unexpected field rejected.
-- Duplicate parent IDs rejected.
+Test groups:
+- Experiment request validation: 6.
+- Resource policies: 6.
+- Pipeline configuration validation: 10.
+- Pipeline builder: 8.
+- Classification input validation: 15.
+- Feature validation: 12.
+- Training entry point: 7.
+- Prediction entry point: 8.
+- Stratified splitting: 10.
+- Classification metrics: 10.
 
-### Resource Policy Tests
-- Example request accepted.
-- Requests at exact resource ceilings accepted.
-- Requests exceeding each resource ceiling rejected.
-- Custom resource policy applied.
-- Invalid policy settings rejected.
-- Malformed requests return schema errors before resource checks.
+## Experiment Request Validation
 
-## Using the Submission Validator
-This runnable example loads the synthetic example request.
-Its IDs do not refer to actual database records.
+Files:
+- contracts/experiment-request.v1.schema.json
+- contracts/examples/experiment-request.v1.json
+- backend/core/validation.py
 
-```python
-import json
-from pathlib import Path
+validate_experiment_request(payload) checks required fields,
+types, UUID formats, allowed values, and unexpected fields.
 
-from backend.core.policy import (
-    ResourcePolicy,
-    validate_experiment_submission,
-)
+It returns structured errors.
+An empty list means the request matches the schema.
 
-payload = json.loads(
-    Path("contracts/examples/experiment-request.v1.json").read_text(
-        encoding="utf-8"
-    )
-)
-
-policy = ResourcePolicy()
-errors = validate_experiment_submission(payload, policy)
-
-if errors:
-    print("Request rejected:", errors)
-else:
-    print("Schema and resource-policy checks passed.")
-```
-
-Validation follows this order:
-1. Check required fields, types, UUID formats, and schema constraints.
-2. If schema validation fails, return its errors immediately.
-3. Compare requested resources against the configured ceilings.
-4. Return an empty list if both stages pass.
-
-An empty error list does not authorize execution.
-It does not verify database records, project ownership, pipeline
-compatibility, or the remaining search budget.
+Example UUIDs are synthetic.
+Schema validation does not verify database records or ownership.
 
 ## Resource Policy
-Default ceilings for small development runs:
-- Timeout: 300 seconds.
+
+File: backend/core/policy.py
+
+ResourcePolicy holds configurable development ceilings:
+- Runtime: 300 seconds.
 - Memory: 1024 MB.
 - CPU threads: 2.
 
-Each ceiling must be a positive integer.
-Booleans are not accepted as policy integers.
+validate_experiment_submission(payload, policy) checks:
+1. Experiment request schema.
+2. Requested resources against the policy.
 
-Configure different ceilings explicitly:
-```python
-from backend.core.policy import ResourcePolicy
+Policy values must be positive integers.
+Booleans are rejected as policy integers.
 
-policy = ResourcePolicy(
-    max_timeout_seconds=120,
-    max_memory_limit_mb=512,
-    max_cpu_threads=1,
-)
-```
+These are request checks, not runtime enforcement.
+They do not reserve memory or stop a running training process.
 
-These settings are configured limits, not measurements of available
-hardware resources.
+## Pipeline Configuration
 
-The current implementation rejects requests exceeding these ceilings.
-It does not reserve resources or enforce limits during training.
-Runtime enforcement belongs to the future experiment worker.
-
-## Important Files
-- contracts/experiment-request.v1.schema.json:
-  Machine-readable experiment request contract.
-- contracts/examples/experiment-request.v1.json:
-  Synthetic example request for validation and integration development.
-- backend/core/validation.py:
-  JSON Schema validation with UUID format checks.
-- backend/core/policy.py:
-  Configurable resource ceilings and submission validation.
-- tests/test_experiment_request.py:
-  Request schema tests.
-- tests/test_resource_policy.py:
-  Resource policy tests.
-- docs/ARCHITECTURE.md:
-  Planned architecture and component ownership.
-- docs/EXPERIMENT_SCHEMA.md:
-  Intended experiment record and lifecycle.
-- requirements-ai.txt:
-  Snapshot of installed AI dependency versions.
-
-The experiment request schema is implemented.
-The full experiment result record and lifecycle remain planned.
-
-## Git Workflow
-- Develop AI changes on feature branches.
-- Keep secrets, local datasets, and generated artifacts out of Git.
-- Run relevant tests before committing implementation changes.
-- Commit related code, tests, contracts, and documentation together.
-- Push commits to the working feature branch for review.
-- Changes on a feature branch are not automatically merged into main.
-
-## Next Work
-1. Add a prediction entry point with consistent input normalization.
-2. Implement remaining configuration and integration contracts.
-3. Verify the first integration with the platform layer.
-4. Complete remaining foundation requirements before closing Milestone 0.
-
-## Pipeline Validation
-The initial configuration supports tabular classification with
-logistic regression, numeric imputation and optional scaling,
-and categorical imputation with one-hot encoding.
-
-Implemented files:
+Files:
 - contracts/pipeline.v1.schema.json
 - contracts/examples/pipeline.v1.json
 - backend/ml/validation.py
-- tests/test_pipeline_validation.py
 
-validate_pipeline(payload) returns structured errors.
-An empty list means the configuration passes the implemented checks.
+Initial supported pipeline:
+- Tabular classification.
+- Numeric median imputation.
+- Optional standard scaling.
+- Categorical most-frequent imputation.
+- One-hot encoding with unknown categories ignored.
+- Logistic regression.
 
-Checks cover required fields, supported choices, parameter constraints,
-unexpected fields, and non-finite numbers.
+Configurable model parameters:
+- C.
+- max_iter.
+- class_weight.
 
-Model construction, fitting, and prediction are implemented and tested
-on synthetic data. Basic training-data checks are implemented. Broader dataset policies
-and runtime resource enforcement remain pending.
+validate_pipeline(payload) checks schema constraints and rejects
+non-finite numbers such as NaN and infinity.
 
-## Initial Pipeline Builder
-- Implementation: backend/ml/builder.py
-- Tests: tests/test_pipeline_builder.py
-- Verified packages: pandas 3.0.6 and scikit-learn 1.9.1
+Other models, feature transformations, and regression remain
+planned extensions.
 
-Eight builder tests cover:
-- Training and prediction with missing values and unseen categories.
-- Prediction leaving fitted preprocessing statistics unchanged.
-- Unselected columns not affecting predictions.
-- Numeric-only and categorical-only pipelines.
-- Rejection of duplicate columns, empty selections, and invalid recipes.
+## Pipeline Builder
 
-This is a functional implementation check, not a research benchmark.
-The complete experiment worker and platform integration remain pending.
+File: backend/ml/builder.py
 
-## Validated Training
-Implementation:
-- backend/ml/data_validation.py
-- backend/ml/training.py
+build_pipeline() accepts:
+- Pipeline specification.
+- Numeric feature-column list.
+- Categorical feature-column list.
 
-Tests:
-- tests/test_data_validation.py
-- tests/test_feature_validation.py
-- tests/test_training.py
+It returns an unfitted scikit-learn Pipeline.
 
-Use train_classification_pipeline() to validate inputs before fitting.
+The builder combines:
+1. Numeric preprocessing.
+2. Categorical preprocessing.
+3. Logistic regression with the lbfgs solver.
 
-Implemented checks include:
-- Feature and target container types.
-- Row counts and index alignment.
-- Unique row indexes and feature names.
-- Missing, unsupported, continuous, or single-class targets.
-- Named target columns mistakenly included in features.
-- Selected column existence and uniqueness.
-- Supported numeric and text categorical values.
-- Non-finite numeric feature values.
-- Entirely missing selected training columns.
+Unselected columns are dropped.
+Feature selections must be nonempty overall and contain no duplicates.
+
+The builder does not automatically detect feature types.
+
+ColumnTransformer uses n_jobs=1.
+This is not a process-wide CPU-thread limit.
+
+## Training Input Validation
+
+File: backend/ml/data_validation.py
+
+validate_classification_inputs(X, y) checks:
+- X is a DataFrame and y is a Series.
+- Row counts and indexes match.
+- Row indexes and feature-column names are unique.
+- Column names are nonempty strings.
+- Target labels are present and valid for classification.
+- At least two target classes exist.
+- The named target column is not included in X.
+
+The target-name check does not detect every form of leakage.
+
+validate_feature_columns() checks:
+- Selected columns exist.
+- Each feature is selected only once.
+- Numeric features contain supported finite real numbers.
+- Categorical features contain text values.
+- Selected training columns are not entirely missing.
 
 Missing feature cells are allowed.
-Entirely missing selected training columns are rejected.
-Target-name checking does not detect every form of data leakage.
+Missing target labels are rejected.
 
-Training copies selected columns and normalizes supported missing-value
-representations before fitting. Caller data remains unchanged.
+## Validated Training
+
+File: backend/ml/training.py
+
+Use train_classification_pipeline() to:
+1. Validate feature-table and target consistency.
+2. Validate selected features.
+3. Build the pipeline.
+4. Normalize a copy of selected training features.
+5. Fit the pipeline.
+
+Caller data remains unchanged.
 
 TrainingInputError exposes structured errors through its errors attribute.
-Invalid pipeline recipes are rejected by the builder with ValueError.
+Invalid pipeline configurations are rejected by the builder with ValueError.
 
-The returned object is a fitted scikit-learn Pipeline.
-A consistent prediction-normalization entry point is still pending.
+Entirely missing selected training columns are rejected before fitting.
+The lower-level imputers otherwise have dropping behavior configured.
 
-Dataset splitting, evaluation, runtime resource enforcement, experiment
-tracking, and platform integration remain pending.
+Preprocessing statistics are learned only during fitting.
+Always split the data before calling this training function.
+
+## Validated Prediction
+
+File: backend/ml/prediction.py
+
+predict_classification_pipeline(pipeline, X_new):
+1. Requires a fitted EvoMind pipeline.
+2. Recovers feature selections from its preprocessor.
+3. Checks new feature values.
+4. Normalizes a copy.
+5. Predicts without refitting.
+
+Returned fields:
+- classes: probability-column order.
+- predictions: predicted class for each input row.
+- probabilities: probability vector for each input row.
+
+Output rows follow input order.
+Input index labels are not included in the returned dictionary.
+
+Entirely missing prediction columns are allowed because imputation
+values were learned during training.
+
+Missing required columns are rejected.
+Unseen text categories are handled by the fitted encoder.
+
+PredictionInputError exposes structured input errors.
+An unfitted pipeline raises scikit-learn's NotFittedError.
+
+## Stratified Splitting
+
+File: backend/evaluation/splitting.py
+
+split_classification_data() creates training and validation partitions.
+
+Defaults:
+- Validation fraction: 0.2.
+- Random seed: 42.
+
+It checks partition sizes and class representation.
+It preserves feature-label alignment and returns disjoint partitions.
+
+The same ordered data, settings, and compatible software environment
+are required to reproduce the split.
+
+This method is intended for independent rows.
+Grouped or time-ordered data requires a different evaluation protocol.
+
+The validation partition is not a reserved final test set.
+
+## Classification Metrics
+
+File: backend/evaluation/metrics.py
+
+evaluate_classification(y_true, y_pred) calculates:
+- Accuracy.
+- Macro F1.
+
+Both inputs must be aligned pandas Series.
+
+The current evaluator requires at least two true classes.
+It permits predictions containing only one class.
+It rejects predicted labels absent from the validation target.
+
+Macro F1 gives each observed true class equal weight.
+Undefined per-class F1 values use zero.
+
+## Local Evaluation Demo
+
+File: scripts/demo_classification.py
+
+Run:
+```bash
+python -m scripts.demo_classification
+```
+
+Flow:
+1. Load the built-in scikit-learn breast cancer sample.
+2. Create an 80/20 stratified split with seed 42.
+3. Fit preprocessing and logistic regression on training rows.
+4. Predict held-out validation rows.
+5. Compute accuracy and macro F1.
+
+Observed local output:
+- Training rows: 455.
+- Validation rows: 114.
+- Accuracy, rounded: 0.9825.
+- Macro F1, rounded: 0.9812.
+
+This demonstrates the local ML workflow.
+It is not a comparative EvoMind research benchmark or final
+untouched test-set evaluation.
+
+The demo does not persist models, split identities, or results.
+
+## Git Workflow
+
+- Develop on feature branches.
+- Run relevant tests before committing implementation changes.
+- Commit related code, tests, contracts, and documentation together.
+- Push changes to the working branch.
+- Feature-branch changes are not automatically merged into main.
+- Never commit secrets, local datasets, or generated model artifacts.
+
+## Next Work
+
+1. Persist experiment configurations, split identities, and measured results.
+2. Add experiment lifecycle handling and controlled execution.
+3. Integrate with the platform through shared contracts.
+4. Complete remaining foundation requirements.
+
+Milestone 0 remains in progress.

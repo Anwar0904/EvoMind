@@ -365,3 +365,17 @@ This is local demo storage; full experiment tracking and PostgreSQL integration 
   production model.
 - A valid proposal is only a candidate. Resource checks and a controlled
   experiment are still required before it can be evaluated.
+
+## Local Candidate Comparison
+
+`backend/experiments/runner.py` evaluates a schema-valid classification
+pipeline on a supplied holdout split. Its comparison function creates one
+stratified split and evaluates the baseline and candidate on those same rows.
+
+In the built-in breast cancer development dataset, changing logistic
+regression C from 1.0 to 0.1 reduced validation macro F1 from about 0.9812
+to 0.9716 with seed 42 and a 0.2 validation fraction. This is a development
+check, not a final research benchmark.
+
+The comparison currently returns metrics in memory. It does not yet save a
+versioned experiment result or enforce runtime resource limits.

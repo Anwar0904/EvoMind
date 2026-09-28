@@ -379,3 +379,14 @@ check, not a final research benchmark.
 
 The comparison currently returns metrics in memory. It does not yet save a
 versioned experiment result or enforce runtime resource limits.
+
+## Completed Experiment Results
+
+`backend/experiments/results.py` builds a completed terminal result from a
+valid experiment request and measured classification metrics. It validates
+the result contract before saving it with `LocalExperimentStore`, which
+refuses to overwrite an existing experiment ID.
+
+This helper does not resolve the request's dataset, pipeline, or evaluation
+protocol references. The executor must resolve and verify those references
+before using it. Failure results and runtime enforcement remain to be built.

@@ -5,7 +5,8 @@ from pathlib import Path
 
 from backend.experiments.results import (
     completed_classification_result,
-    save_completed_result,
+    failed_classification_result,
+    save_terminal_result,
 )
 from backend.experiments.storage import LocalExperimentStore
 from backend.experiments.validation import validate_experiment_result
@@ -41,12 +42,24 @@ class CompletedResultTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as directory:
             store = LocalExperimentStore(directory)
-            path = save_completed_result(result, store)
+            path = save_terminal_result(result, store)
 
             self.assertTrue(path.is_file())
             self.assertEqual(store.load(result["experiment_id"]), result)
             with self.assertRaises(FileExistsError):
-                save_completed_result(result, store)
+                save_terminal_result(result, store)
+
+    def test_failed_result_has_error_and_no_metrics(self):
+        result = failed_classification_result(
+            self.request,
+            code="EXECUTION_FAILED",
+            message="Training failed.",
+            duration_seconds=0.5,
+        )
+        self.assertEqual(validate_experiment_result(result), [])
+        self.assertEqual(result["status"], "failed")
+        self.assertIsNone(result["validation_metrics"])
+        self.assertEqual(result["error"]["code"], "EXECUTION_FAILED")
 
     def test_invalid_request_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Invalid experiment request"):

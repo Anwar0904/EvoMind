@@ -387,6 +387,23 @@ valid experiment request and measured classification metrics. It validates
 the result contract before saving it with `LocalExperimentStore`, which
 refuses to overwrite an existing experiment ID.
 
-This helper does not resolve the request's dataset, pipeline, or evaluation
-protocol references. The executor must resolve and verify those references
-before using it. Failure results and runtime enforcement remain to be built.
+The result helper alone does not resolve referenced inputs. The local runner
+uses the resolver interface to check dataset, pipeline, and evaluation
+version IDs before training. It saves completed and failed terminal results.
+Hard runtime resource enforcement remains to be built.
+
+## Local Request Runner
+
+`backend/experiments/resolution.py` defines the AI-side resolver interface.
+The platform can supply a storage-backed implementation without changing
+the training code.
+
+`run_local_classification_request()` checks the request against the resource
+policy, resolves and verifies version IDs, trains on a stratified split, and
+saves a completed or failed result through `LocalExperimentStore`.
+
+This is a synchronous development runner. It checks elapsed time after
+execution; it cannot interrupt training at the deadline. The requested
+memory and CPU limits are checked against policy ceilings but are not
+enforced on the running process. A separate worker with real isolation and
+failure reporting is required for production use.

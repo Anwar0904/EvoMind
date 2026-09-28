@@ -34,14 +34,43 @@ def completed_classification_result(
     return result
 
 
-def save_completed_result(
+def save_terminal_result(
     result: dict,
     store: LocalExperimentStore,
 ):
-    """Validate and save one completed result without overwriting it."""
+    """Validate and save one terminal result without overwriting it."""
     errors = validate_experiment_result(result)
     if errors:
         raise ValueError(f"Invalid experiment result: {errors}")
-    if result["status"] != "completed":
-        raise ValueError("Expected a completed experiment result.")
     return store.save(result)
+
+
+def failed_classification_result(
+    request: dict,
+    *,
+    code: str,
+    message: str,
+    duration_seconds: float,
+) -> dict:
+    """Build a contract-valid terminal result for a failed run."""
+    request_errors = validate_experiment_request(request)
+    if request_errors:
+        raise ValueError(f"Invalid experiment request: {request_errors}")
+
+    result = {
+        "schema_version": "1.0",
+        "experiment_id": request["experiment_id"],
+        "project_id": request["project_id"],
+        "run_id": request["run_id"],
+        "status": "failed",
+        "finished_at": (
+            datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        ),
+        "duration_seconds": duration_seconds,
+        "validation_metrics": None,
+        "error": {"code": code, "message": message},
+    }
+    errors = validate_experiment_result(result)
+    if errors:
+        raise ValueError(f"Invalid failed result: {errors}")
+    return result

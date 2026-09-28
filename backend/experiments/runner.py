@@ -1,4 +1,20 @@
+from time import perf_counter
+
+
 import pandas as pd
+
+from backend.core.policy import ResourcePolicy, validate_experiment_submission
+from backend.experiments.resolution import (
+    ExperimentResolver,
+    resolve_experiment_request,
+)
+from backend.experiments.results import (
+    completed_classification_result,
+    failed_classification_result,
+    save_terminal_result,
+)
+from backend.experiments.storage import LocalExperimentStore
+
 
 from backend.evaluation.metrics import evaluate_classification
 from backend.evaluation.splitting import (
@@ -88,3 +104,56 @@ def compare_classification_candidates(
         "random_seed": random_seed,
         "validation_fraction": validation_fraction,
     }
+
+
+def run_local_classification_request(
+    request: dict,
+    resolver: ExperimentResolver,
+    store: LocalExperimentStore,
+    policy: ResourcePolicy,
+) -> dict:
+    """Run one resolved request locally and save its terminal result."""
+    errors = validate_experiment_submission(request, policy)
+    if errors:
+        raise ValueError(f"Rejected experiment request: {errors}")
+
+    started = perf_counter()
+    try:
+        dataset, pipeline, evaluation = resolve_experiment_request(
+            request, resolver
+        )
+        split = split_classification_data(
+            dataset.X,
+            dataset.y,
+            validation_fraction=evaluation.validation_fraction,
+            random_seed=request["random_seed"],
+        )
+        metrics = evaluate_classification_candidate(
+            pipeline.specification,
+            split,
+            numeric_columns=dataset.numeric_columns,
+            categorical_columns=dataset.categorical_columns,
+        )
+        duration_seconds = perf_counter() - started
+        if duration_seconds > request["resource_limits"]["timeout_seconds"]:
+            raise TimeoutError("The local experiment exceeded its requested time.")
+        result = completed_classification_result(
+            request, metrics, duration_seconds
+        )
+    except TimeoutError:
+        result = failed_classification_result(
+            request,
+            code="TIMEOUT_EXCEEDED",
+            message="Local execution exceeded the requested time.",
+            duration_seconds=perf_counter() - started,
+        )
+    except Exception:
+        result = failed_classification_result(
+            request,
+            code="EXECUTION_FAILED",
+            message="The local experiment could not complete.",
+            duration_seconds=perf_counter() - started,
+        )
+
+    save_terminal_result(result, store)
+    return result

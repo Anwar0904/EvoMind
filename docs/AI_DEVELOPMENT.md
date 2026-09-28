@@ -353,3 +353,15 @@ Existing records cannot be overwritten through the store.
 Publishing uses hard links and requires filesystem support.
 Generated records are ignored by Git and are not backed up by git push.
 This is local demo storage; full experiment tracking and PostgreSQL integration remain pending.
+
+## LLM Pipeline Proposals
+
+- `backend/ai/interfaces.py` defines the provider interface.
+- `backend/ai/ollama.py` calls a local Ollama model; the model name is configurable.
+- `backend/ai/proposals.py` asks for a pipeline JSON object using the existing
+  `contracts/pipeline.v1.schema.json`, then validates the returned object.
+- Invalid JSON and configurations outside the pipeline schema are rejected.
+- Local development was checked with `qwen2.5:3b`; it is not the chosen
+  production model.
+- A valid proposal is only a candidate. Resource checks and a controlled
+  experiment are still required before it can be evaluated.

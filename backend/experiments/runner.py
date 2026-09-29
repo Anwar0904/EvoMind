@@ -122,21 +122,19 @@ def run_local_classification_request(
         dataset, pipeline, evaluation = resolve_experiment_request(
             request, resolver
         )
-        split = split_classification_data(
+        from backend.experiments.worker import evaluate_with_timeout
+
+        metrics = evaluate_with_timeout(
+            pipeline.specification,
             dataset.X,
             dataset.y,
-            validation_fraction=evaluation.validation_fraction,
-            random_seed=request["random_seed"],
-        )
-        metrics = evaluate_classification_candidate(
-            pipeline.specification,
-            split,
             numeric_columns=dataset.numeric_columns,
             categorical_columns=dataset.categorical_columns,
+            validation_fraction=evaluation.validation_fraction,
+            random_seed=request["random_seed"],
+            timeout_seconds=request["resource_limits"]["timeout_seconds"],
         )
         duration_seconds = perf_counter() - started
-        if duration_seconds > request["resource_limits"]["timeout_seconds"]:
-            raise TimeoutError("The local experiment exceeded its requested time.")
         result = completed_classification_result(
             request, metrics, duration_seconds
         )

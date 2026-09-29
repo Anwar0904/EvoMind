@@ -402,8 +402,10 @@ the training code.
 policy, resolves and verifies version IDs, trains on a stratified split, and
 saves a completed or failed result through `LocalExperimentStore`.
 
-This is a synchronous development runner. It checks elapsed time after
-execution; it cannot interrupt training at the deadline. The requested
-memory and CPU limits are checked against policy ceilings but are not
-enforced on the running process. A separate worker with real isolation and
-failure reporting is required for production use.
+The local runner evaluates in a spawned child process and terminates that
+process when its execution deadline expires. The measured deadline begins
+after process startup; input resolution and startup are not covered by a
+strict end-to-end deadline. Requested memory and CPU limits are checked
+against policy ceilings but are not enforced on the running process.
+The process approach is intended to be portable; it has been tested on
+macOS so far. Deployment-platform tests and resource isolation remain.

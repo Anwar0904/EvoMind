@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pandas as pd
 from sklearn.datasets import make_classification
@@ -69,6 +69,24 @@ class LocalExperimentRunnerTests(unittest.TestCase):
             self.assertEqual(result["status"], "completed")
             self.assertEqual(result["experiment_id"], self.request["experiment_id"])
             self.assertGreaterEqual(result["validation_metrics"]["f1_macro"], 0)
+            self.assertEqual(store.load(self.request["experiment_id"]), result)
+
+    def test_timeout_is_saved_as_failed_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = LocalExperimentStore(directory)
+            with patch(
+                "backend.experiments.worker.evaluate_with_timeout",
+                side_effect=TimeoutError("deadline reached"),
+            ):
+                result = run_local_classification_request(
+                    self.request,
+                    self.resolver,
+                    store,
+                    ResourcePolicy(),
+                )
+
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["error"]["code"], "TIMEOUT_EXCEEDED")
             self.assertEqual(store.load(self.request["experiment_id"]), result)
 
     def test_training_failure_is_saved_as_failed_result(self):

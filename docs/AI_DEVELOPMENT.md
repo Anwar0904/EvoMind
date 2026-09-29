@@ -426,3 +426,19 @@ This is one development round, not a complete evolutionary search.
 Repeated selection on one holdout can overfit it. A separate untouched
 test set is required for final evaluation. The demo returns its decision
 in memory and does not save a versioned experiment record.
+
+## Bounded Evolution Search
+
+`run_evolution_search` repeats the proposal, evaluation, and selection
+round up to the requested `max_rounds`. An accepted candidate becomes
+the starting pipeline for the next round. Search history records each
+proposal and decision. Later prompts include recent proposals and their
+macro F1 gains.
+
+An identical pipeline proposed again is recorded as `skipped_duplicate`
+without another training evaluation. Run
+`python -m scripts.demo_evolution_search` for a two-round local demo.
+
+This remains a development search on one validation split. Final
+performance requires a separate untouched test set. The search does
+not yet save versioned records or enforce a total search time budget.

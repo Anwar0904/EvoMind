@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 
-from backend.ai.search import run_evolution_round
+from backend.ai.search import run_evolution_round, run_evolution_search
 
 
 EXAMPLE_PATH = (
@@ -78,6 +78,107 @@ class EvolutionRoundTests(unittest.TestCase):
             self.run_round()
 
         evaluate.assert_not_called()
+
+
+    @patch("backend.ai.search.run_evolution_round")
+    def test_winner_becomes_next_round_start(self, run_round):
+        winner = deepcopy(self.current)
+        winner["model"]["hyperparameters"]["C"] = 0.5
+        loser = deepcopy(self.current)
+        loser["model"]["hyperparameters"]["C"] = 0.1
+        run_round.side_effect = [
+            {
+                "candidate": winner,
+                "comparison": {},
+                "selection": {
+                    "pipeline": winner,
+                    "accepted": True,
+                    "f1_macro_gain": 0.02,
+                },
+            },
+            {
+                "candidate": loser,
+                "comparison": {},
+                "selection": {
+                    "pipeline": winner,
+                    "accepted": False,
+                    "f1_macro_gain": -0.01,
+                },
+            },
+        ]
+
+        result = run_evolution_search(
+            self.client,
+            self.current,
+            "Improve macro F1",
+            self.X,
+            self.y,
+            numeric_columns=["a"],
+            categorical_columns=[],
+            validation_fraction=0.2,
+            random_seed=42,
+            timeout_seconds=5,
+            max_rounds=2,
+        )
+
+        self.assertEqual(run_round.call_count, 2)
+        self.assertEqual(run_round.call_args_list[0].args[1], self.current)
+        self.assertEqual(run_round.call_args_list[1].args[1], winner)
+        second_objective = run_round.call_args_list[1].args[2]
+        self.assertIn("Previously proposed pipelines", second_objective)
+        self.assertIn('"C": 0.5', second_objective)
+        self.assertEqual(result["best_pipeline"], winner)
+        self.assertEqual([item["round"] for item in result["history"]], [1, 2])
+
+    @patch("backend.ai.search.run_evolution_round")
+    def test_invalid_round_limit_is_rejected_before_work(self, run_round):
+        for invalid in (0, -1, True, 1.5):
+            with self.subTest(max_rounds=invalid):
+                with self.assertRaisesRegex(ValueError, "max_rounds"):
+                    run_evolution_search(
+                        self.client,
+                        self.current,
+                        "Improve macro F1",
+                        self.X,
+                        self.y,
+                        numeric_columns=["a"],
+                        categorical_columns=[],
+                        validation_fraction=0.2,
+                        random_seed=42,
+                        timeout_seconds=5,
+                        max_rounds=invalid,
+                    )
+        run_round.assert_not_called()
+
+
+    @patch("backend.ai.search.evaluate_with_timeout")
+    def test_duplicate_proposal_skips_retraining(self, evaluate):
+        evaluate.side_effect = [
+            {"accuracy": 0.85, "f1_macro": 0.85},
+            {"accuracy": 0.80, "f1_macro": 0.80},
+        ]
+
+        result = run_evolution_search(
+            self.client,
+            self.current,
+            "Improve macro F1",
+            self.X,
+            self.y,
+            numeric_columns=["a"],
+            categorical_columns=[],
+            validation_fraction=0.2,
+            random_seed=42,
+            timeout_seconds=5,
+            max_rounds=2,
+        )
+
+        self.assertEqual(evaluate.call_count, 2)
+        self.assertEqual(
+            [entry["status"] for entry in result["history"]],
+            ["evaluated", "skipped_duplicate"],
+        )
+        self.assertIsNone(result["history"][1]["comparison"])
+        self.assertEqual(result["best_pipeline"], self.current)
 
 
 if __name__ == "__main__":

@@ -365,3 +365,47 @@ This is local demo storage; full experiment tracking and PostgreSQL integration 
   production model.
 - A valid proposal is only a candidate. Resource checks and a controlled
   experiment are still required before it can be evaluated.
+
+## Local Candidate Comparison
+
+`backend/experiments/runner.py` evaluates a schema-valid classification
+pipeline on a supplied holdout split. Its comparison function creates one
+stratified split and evaluates the baseline and candidate on those same rows.
+
+In the built-in breast cancer development dataset, changing logistic
+regression C from 1.0 to 0.1 reduced validation macro F1 from about 0.9812
+to 0.9716 with seed 42 and a 0.2 validation fraction. This is a development
+check, not a final research benchmark.
+
+The comparison currently returns metrics in memory. It does not yet save a
+versioned experiment result or enforce runtime resource limits.
+
+## Completed Experiment Results
+
+`backend/experiments/results.py` builds a completed terminal result from a
+valid experiment request and measured classification metrics. It validates
+the result contract before saving it with `LocalExperimentStore`, which
+refuses to overwrite an existing experiment ID.
+
+The result helper alone does not resolve referenced inputs. The local runner
+uses the resolver interface to check dataset, pipeline, and evaluation
+version IDs before training. It saves completed and failed terminal results.
+Hard runtime resource enforcement remains to be built.
+
+## Local Request Runner
+
+`backend/experiments/resolution.py` defines the AI-side resolver interface.
+The platform can supply a storage-backed implementation without changing
+the training code.
+
+`run_local_classification_request()` checks the request against the resource
+policy, resolves and verifies version IDs, trains on a stratified split, and
+saves a completed or failed result through `LocalExperimentStore`.
+
+The local runner evaluates in a spawned child process and terminates that
+process when its execution deadline expires. The measured deadline begins
+after process startup; input resolution and startup are not covered by a
+strict end-to-end deadline. Requested memory and CPU limits are checked
+against policy ceilings but are not enforced on the running process.
+The process approach is intended to be portable; it has been tested on
+macOS so far. Deployment-platform tests and resource isolation remain.

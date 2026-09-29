@@ -409,3 +409,20 @@ strict end-to-end deadline. Requested memory and CPU limits are checked
 against policy ceilings but are not enforced on the running process.
 The process approach is intended to be portable; it has been tested on
 macOS so far. Deployment-platform tests and resource isolation remain.
+
+## Single Evolution Round
+
+`backend/ai/search.py` connects an LLM proposal, two timed classification
+evaluations, and the selection rule in `backend/ai/evolution.py`. Both
+pipelines use the same dataset, validation fraction, and random seed.
+A candidate advances only when its validation macro F1 is higher.
+
+Run `python -m scripts.demo_evolution` for a local Ollama demonstration.
+With `qwen2.5:3b` and the built-in breast cancer dataset, a proposed
+change from C=1.0 to C=0.1 scored about 0.9716 macro F1 versus 0.9812
+for the current pipeline, so the candidate was rejected.
+
+This is one development round, not a complete evolutionary search.
+Repeated selection on one holdout can overfit it. A separate untouched
+test set is required for final evaluation. The demo returns its decision
+in memory and does not save a versioned experiment record.

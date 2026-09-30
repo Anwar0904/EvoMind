@@ -442,3 +442,27 @@ without another training evaluation. Run
 This remains a development search on one validation split. Final
 performance requires a separate untouched test set. The search does
 not yet save versioned records or enforce a total search time budget.
+
+## Population Generation and Survivor Selection
+
+`backend/evolution/mutation.py` generates distinct children by changing
+one parent setting: C, numeric scaler, or class weighting. C currently
+uses the development choices 0.01, 0.1, 1.0, 10.0, and 100.0.
+Generation is seeded and does not modify the parent.
+
+`evaluate_population` measures unique pipelines using identical split
+settings and a timeout per pipeline. It ranks successful evaluations
+by macro F1 and records failed evaluations separately.
+
+The worker's diagnostic API returns metrics, a convergence flag, and
+bounded warning details. The convergence flag means no scikit-learn
+ConvergenceWarning was emitted. Population records retain warnings.
+
+`select_survivors` selects up to the requested number of converged
+candidates by macro F1. It raises an error if no candidates qualify.
+Run `python -m scripts.demo_population` to evaluate one parent and
+four offspring, then select two survivors.
+
+These results remain in memory. A population generation loop,
+crossover, persisted lineage, a total search budget, and evaluation
+on an untouched test set remain to be implemented.

@@ -1,0 +1,108 @@
+import json
+from copy import deepcopy
+
+import pandas as pd
+
+from backend.evolution.generation import build_next_population
+from backend.evolution.population import evaluate_population
+from backend.evolution.selection import select_survivors
+
+
+def _pipeline_key(pipeline: dict) -> str:
+    return json.dumps(pipeline, sort_keys=True, allow_nan=False)
+
+
+def run_population_search(
+    initial_parents: list[dict],
+    X: pd.DataFrame,
+    y: pd.Series,
+    *,
+    offspring_per_parent: int,
+    survivor_count: int,
+    max_generations: int,
+    numeric_columns: list[str],
+    categorical_columns: list[str],
+    validation_fraction: float,
+    random_seed: int,
+    timeout_seconds: float,
+) -> dict:
+    """Run bounded mutation generations with an evaluation cache."""
+    if not initial_parents:
+        raise ValueError("At least one initial parent is required.")
+    for name, value in (
+        ("offspring_per_parent", offspring_per_parent),
+        ("survivor_count", survivor_count),
+        ("max_generations", max_generations),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive integer.")
+    if (
+        isinstance(random_seed, bool)
+        or not isinstance(random_seed, int)
+        or not 0 <= random_seed < 2**32
+    ):
+        raise ValueError("random_seed must be an integer from 0 to 2**32 - 1.")
+
+    parents = deepcopy(initial_parents)
+    measured = {}
+    failed = {}
+    history = []
+
+    for generation in range(1, max_generations + 1):
+        population = build_next_population(
+            parents,
+            offspring_per_parent=offspring_per_parent,
+            random_seed=random_seed + generation - 1,
+        )
+        pending = [
+            pipeline for pipeline in population
+            if _pipeline_key(pipeline) not in measured
+            and _pipeline_key(pipeline) not in failed
+        ]
+
+        if pending:
+            report = evaluate_population(
+                pending,
+                X,
+                y,
+                numeric_columns=numeric_columns,
+                categorical_columns=categorical_columns,
+                validation_fraction=validation_fraction,
+                random_seed=random_seed,
+                timeout_seconds=timeout_seconds,
+            )
+            for entry in report["ranked"]:
+                measured[_pipeline_key(entry["pipeline"])] = entry
+            for entry in report["failures"]:
+                failed[_pipeline_key(entry["pipeline"])] = entry
+
+        active = {
+            "ranked": [
+                measured[_pipeline_key(pipeline)]
+                for pipeline in population
+                if _pipeline_key(pipeline) in measured
+            ],
+            "failures": [
+                failed[_pipeline_key(pipeline)]
+                for pipeline in population
+                if _pipeline_key(pipeline) in failed
+            ],
+        }
+        active["ranked"].sort(
+            key=lambda entry: entry["metrics"]["f1_macro"],
+            reverse=True,
+        )
+        survivors = select_survivors(active, count=survivor_count)
+        history.append({
+            "generation": generation,
+            "new_evaluations": len(pending),
+            "population": deepcopy(active),
+            "survivors": deepcopy(survivors),
+        })
+        parents = [deepcopy(entry["pipeline"]) for entry in survivors]
+
+    return {
+        "best_pipeline": deepcopy(survivors[0]["pipeline"]),
+        "survivors": deepcopy(survivors),
+        "history": history,
+    }

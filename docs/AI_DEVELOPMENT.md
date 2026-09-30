@@ -466,3 +466,22 @@ four offspring, then select two survivors.
 These results remain in memory. A population generation loop,
 crossover, persisted lineage, a total search budget, and evaluation
 on an untouched test set remain to be implemented.
+
+## Population Search Loop
+
+`build_next_population` retains selected parents and generates distinct
+mutations from each. `run_population_search` repeats generation,
+evaluation, and survivor selection up to `max_generations`.
+
+Mutation seeds change between generations while evaluation split
+settings stay fixed. An invocation-local cache reuses successful and
+failed evaluations of identical configurations. The cache is not shared
+between datasets or search invocations.
+
+Generation history records new evaluation counts, population results,
+and selected survivors. Run `python -m scripts.demo_population_search`
+for a two-generation development demonstration.
+
+This loop currently uses mutation offspring. Integration of LLM
+proposals into the population, crossover, persistent lineage, a total
+search budget, and final untouched-test evaluation remain future work.

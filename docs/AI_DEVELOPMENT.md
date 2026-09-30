@@ -482,6 +482,20 @@ Generation history records new evaluation counts, population results,
 and selected survivors. Run `python -m scripts.demo_population_search`
 for a two-generation development demonstration.
 
-This loop currently uses mutation offspring. Integration of LLM
-proposals into the population, crossover, persistent lineage, a total
-search budget, and final untouched-test evaluation remain future work.
+This loop supports mutation offspring and optional LLM proposals.
+Crossover, persistent lineage, a total search budget, and final
+untouched-test evaluation remain future work.
+
+## Hybrid LLM Population Search
+
+An optional LLM client adds one schema-validated proposal per parent
+to each generation's mutation population. Later proposals receive
+recent evaluation scores and convergence flags as feedback.
+
+Proposal failures and duplicates are recorded in generation history.
+Distinct LLM and mutation candidates share the same evaluator,
+evaluation cache, and convergence-based survivor policy.
+
+Run `python -m scripts.demo_hybrid_search` for a one-generation local
+Ollama demonstration. The production LLM has not been selected.
+Search histories currently remain in memory.

@@ -3,7 +3,9 @@ from copy import deepcopy
 
 import pandas as pd
 
+from backend.ai.interfaces import LLMClient
 from backend.evolution.generation import build_next_population
+from backend.evolution.llm_offspring import generate_llm_offspring
 from backend.evolution.population import evaluate_population
 from backend.evolution.selection import select_survivors
 
@@ -25,10 +27,16 @@ def run_population_search(
     validation_fraction: float,
     random_seed: int,
     timeout_seconds: float,
+    llm_client: LLMClient | None = None,
+    objective: str = "Improve validation macro F1",
 ) -> dict:
     """Run bounded mutation generations with an evaluation cache."""
     if not initial_parents:
         raise ValueError("At least one initial parent is required.")
+    if llm_client is not None and (
+        not isinstance(objective, str) or not objective.strip()
+    ):
+        raise ValueError("An objective is required for LLM proposals.")
     for name, value in (
         ("offspring_per_parent", offspring_per_parent),
         ("survivor_count", survivor_count),
@@ -54,6 +62,31 @@ def run_population_search(
             offspring_per_parent=offspring_per_parent,
             random_seed=random_seed + generation - 1,
         )
+        llm_attempts = []
+        if llm_client is not None:
+            previous = [
+                {
+                    "pipeline": entry["pipeline"],
+                    "f1_macro": entry["metrics"]["f1_macro"],
+                    "converged": entry["converged"],
+                }
+                for entry in list(measured.values())[-5:]
+            ]
+            proposal_objective = " ".join((
+                objective,
+                "Recent evaluation results:",
+                json.dumps(previous, sort_keys=True),
+                "Suggest a different valid configuration.",
+            ))
+            proposals = generate_llm_offspring(
+                llm_client, parents, proposal_objective
+            )
+            llm_attempts = proposals["attempts"]
+            population = list({
+                _pipeline_key(pipeline): pipeline
+                for pipeline in [*population, *proposals["candidates"]]
+            }.values())
+
         pending = [
             pipeline for pipeline in population
             if _pipeline_key(pipeline) not in measured
@@ -95,6 +128,8 @@ def run_population_search(
         survivors = select_survivors(active, count=survivor_count)
         history.append({
             "generation": generation,
+            "parents": deepcopy(parents),
+            "llm_attempts": deepcopy(llm_attempts),
             "new_evaluations": len(pending),
             "population": deepcopy(active),
             "survivors": deepcopy(survivors),

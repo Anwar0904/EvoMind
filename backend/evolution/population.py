@@ -1,6 +1,7 @@
 import json
 from copy import deepcopy
 from math import isfinite
+from time import perf_counter
 
 import pandas as pd
 
@@ -18,10 +19,26 @@ def evaluate_population(
     validation_fraction: float,
     random_seed: int,
     timeout_seconds: float,
+    deadline_at: float | None = None,
 ) -> dict:
     """Evaluate unique pipelines and rank successful results by macro F1."""
     if not pipelines:
         raise ValueError("A population must contain at least one pipeline.")
+
+    if deadline_at is not None:
+        if (
+            isinstance(deadline_at, bool)
+            or not isinstance(deadline_at, (int, float))
+            or not isfinite(deadline_at)
+        ):
+            raise ValueError("deadline_at must be a finite number.")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be positive and finite.")
 
     unique = []
     seen = set()
@@ -35,7 +52,16 @@ def evaluate_population(
 
     ranked = []
     failures = []
+    attempted = 0
     for pipeline in unique:
+        worker_timeout = timeout_seconds
+        if deadline_at is not None:
+            remaining = deadline_at - perf_counter()
+            if remaining <= 0:
+                break
+            worker_timeout = min(timeout_seconds, remaining)
+
+        attempted += 1
         try:
             diagnostics = evaluate_with_diagnostics(
                 pipeline,
@@ -45,7 +71,7 @@ def evaluate_population(
                 categorical_columns=categorical_columns,
                 validation_fraction=validation_fraction,
                 random_seed=random_seed,
-                timeout_seconds=timeout_seconds,
+                timeout_seconds=worker_timeout,
             )
             metrics = diagnostics["metrics"]
             score = metrics["f1_macro"]
@@ -77,4 +103,9 @@ def evaluate_population(
         })
 
     ranked.sort(key=lambda entry: entry["metrics"]["f1_macro"], reverse=True)
-    return {"ranked": ranked, "failures": failures}
+    result = {"ranked": ranked, "failures": failures}
+    if deadline_at is not None:
+        result["attempted_evaluations"] = attempted
+        result["unevaluated_count"] = len(unique) - attempted
+        result["deadline_exhausted"] = perf_counter() >= deadline_at
+    return result

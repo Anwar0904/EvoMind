@@ -1,3 +1,5 @@
+from math import isfinite
+from time import perf_counter
 import json
 from copy import deepcopy
 
@@ -31,6 +33,7 @@ def run_population_search(
     objective: str = "Improve validation macro F1",
     crossover_per_pair: int = 0,
     max_evaluations: int | None = None,
+    search_timeout_seconds: float | None = None,
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
     if (
@@ -66,6 +69,23 @@ def run_population_search(
     ):
         raise ValueError("max_evaluations must be a positive integer or None.")
 
+    if search_timeout_seconds is not None and (
+        isinstance(search_timeout_seconds, bool)
+        or not isinstance(search_timeout_seconds, (int, float))
+        or not isfinite(search_timeout_seconds)
+        or search_timeout_seconds <= 0
+    ):
+        raise ValueError("search_timeout_seconds must be positive and finite.")
+
+    started = perf_counter()
+    deadline_at = (
+        None if search_timeout_seconds is None
+        else started + search_timeout_seconds
+    )
+    deadline_options = (
+        {} if deadline_at is None else {"deadline_at": deadline_at}
+    )
+    survivors = []
     total_evaluations = 0
     stop_reason = "max_generations"
     parents = deepcopy(initial_parents)
@@ -74,6 +94,9 @@ def run_population_search(
     history = []
 
     for generation in range(1, max_generations + 1):
+        if deadline_at is not None and perf_counter() >= deadline_at:
+            stop_reason = "search_timeout"
+            break
         population = build_next_population(
             parents,
             offspring_per_parent=offspring_per_parent,
@@ -97,7 +120,8 @@ def run_population_search(
                 "Suggest a different valid configuration.",
             ))
             proposals = generate_llm_offspring(
-                llm_client, parents, proposal_objective
+                llm_client, parents, proposal_objective,
+                **deadline_options,
             )
             llm_attempts = proposals["attempts"]
             population = list({
@@ -115,6 +139,7 @@ def run_population_search(
             remaining = max_evaluations - total_evaluations
             pending = pending[:remaining]
 
+        new_evaluations = 0
         if pending:
             report = evaluate_population(
                 pending,
@@ -125,8 +150,12 @@ def run_population_search(
                 validation_fraction=validation_fraction,
                 random_seed=random_seed,
                 timeout_seconds=timeout_seconds,
+                **deadline_options,
             )
-            total_evaluations += len(pending)
+            new_evaluations = report.get(
+                "attempted_evaluations", len(pending)
+            )
+            total_evaluations += new_evaluations
             for entry in report["ranked"]:
                 measured[_pipeline_key(entry["pipeline"])] = entry
             for entry in report["failures"]:
@@ -148,17 +177,31 @@ def run_population_search(
             key=lambda entry: entry["metrics"]["f1_macro"],
             reverse=True,
         )
+        if (
+            deadline_at is not None
+            and perf_counter() >= deadline_at
+            and not any(
+                entry.get("converged") is True
+                for entry in active["ranked"]
+            )
+        ):
+            stop_reason = "search_timeout"
+            break
+
         survivors = select_survivors(active, count=survivor_count)
         history.append({
             "generation": generation,
             "parents": deepcopy(parents),
             "llm_attempts": deepcopy(llm_attempts),
-            "new_evaluations": len(pending),
+            "new_evaluations": new_evaluations,
             "total_evaluations": total_evaluations,
             "population": deepcopy(active),
             "survivors": deepcopy(survivors),
         })
         parents = [deepcopy(entry["pipeline"]) for entry in survivors]
+        if deadline_at is not None and perf_counter() >= deadline_at:
+            stop_reason = "search_timeout"
+            break
         if (
             max_evaluations is not None
             and total_evaluations >= max_evaluations
@@ -166,10 +209,16 @@ def run_population_search(
             stop_reason = "max_evaluations"
             break
 
+    if not survivors:
+        raise TimeoutError(
+            "Search time expired before an eligible result was available."
+        )
+
     return {
         "best_pipeline": deepcopy(survivors[0]["pipeline"]),
         "survivors": deepcopy(survivors),
         "history": history,
         "total_evaluations": total_evaluations,
         "stop_reason": stop_reason,
+        "duration_seconds": perf_counter() - started,
     }

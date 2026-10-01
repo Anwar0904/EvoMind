@@ -530,3 +530,23 @@ Results include `total_evaluations` and `stop_reason`, either
 converged candidates. If none are eligible, search raises an error.
 
 This limits evaluation count, not total elapsed time or computing cost.
+
+## Shared Search Time Budget
+
+`run_population_search` accepts `search_timeout_seconds`, a positive
+finite number. The default None disables the shared time deadline.
+
+The search passes one deadline to LLM offspring generation and population
+evaluation. New work stops when time expires. Each training worker receives
+the smaller of its normal timeout and the remaining search time. Ollama
+requests similarly use the smaller configured or per-request timeout.
+
+Only started candidate evaluations consume the evaluation budget.
+Results include duration_seconds and stop_reason; search_timeout indicates
+that the time budget expired. An available eligible winner is returned.
+If no eligible result exists before expiry, search raises TimeoutError.
+
+This is a cooperative deadline, not a hard infrastructure limit. HTTP
+timeouts and worker cleanup can cause overrun. Disconnecting an Ollama
+request does not guarantee cancellation of server-side generation.
+LLM adapters used with timed search must support per-request timeouts.

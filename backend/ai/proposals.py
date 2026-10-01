@@ -1,3 +1,4 @@
+from math import isfinite
 import json
 
 from backend.ai.interfaces import LLMClient
@@ -8,6 +9,8 @@ def propose_pipeline(
     client: LLMClient,
     current_pipeline: dict,
     objective: str,
+    *,
+    timeout_seconds: float | None = None,
 ) -> dict:
     """Request a pipeline proposal and accept only schema-valid JSON."""
     if validate_pipeline(current_pipeline):
@@ -30,7 +33,19 @@ def propose_pipeline(
     )
 
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    response = client.generate(prompt, schema=schema)
+    if timeout_seconds is None:
+        response = client.generate(prompt, schema=schema)
+    else:
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be positive and finite.")
+        response = client.generate(
+            prompt, schema=schema, timeout_seconds=timeout_seconds
+        )
     try:
         candidate = json.loads(response)
     except (TypeError, json.JSONDecodeError) as exc:

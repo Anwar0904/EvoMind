@@ -499,3 +499,18 @@ evaluation cache, and convergence-based survivor policy.
 Run `python -m scripts.demo_hybrid_search` for a one-generation local
 Ollama demonstration. The production LLM has not been selected.
 Search histories currently remain in memory.
+
+## Crossover Offspring
+
+`generate_crossover` combines numeric scaler, C, max_iter, and
+class_weight settings from two valid parent pipelines. It returns up
+to the requested number of distinct children, excluding the parents.
+
+Population generation and search accept `crossover_per_pair`.
+The default is 0; a positive value enables crossover for each parent
+pair. Crossover, mutation, and LLM candidates share duplicate detection,
+evaluation caching, and convergence-based survivor selection.
+
+Identical parents, or parents differing in only one supported setting,
+produce no new crossover children. Crossover does not guarantee better
+performance; children must be evaluated before selection.

@@ -29,8 +29,15 @@ def run_population_search(
     timeout_seconds: float,
     llm_client: LLMClient | None = None,
     objective: str = "Improve validation macro F1",
+    crossover_per_pair: int = 0,
 ) -> dict:
-    """Run bounded mutation generations with an evaluation cache."""
+    """Run bounded hybrid generations with an evaluation cache."""
+    if (
+        isinstance(crossover_per_pair, bool)
+        or not isinstance(crossover_per_pair, int)
+        or crossover_per_pair < 0
+    ):
+        raise ValueError("crossover_per_pair must be a non-negative integer.")
     if not initial_parents:
         raise ValueError("At least one initial parent is required.")
     if llm_client is not None and (
@@ -60,6 +67,7 @@ def run_population_search(
         population = build_next_population(
             parents,
             offspring_per_parent=offspring_per_parent,
+            crossover_per_pair=crossover_per_pair,
             random_seed=random_seed + generation - 1,
         )
         llm_attempts = []

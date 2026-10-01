@@ -669,3 +669,27 @@ independent proof of training history or creator authenticity. Trusted
 export remains responsible for associating the correct model and report.
 The artifacts and link are saved separately, so interrupted exports can
 leave partial outputs. Production serving remains future work.
+
+## Verified Saved-Model Prediction
+
+`backend/models/prediction.py` provides `predict_verified_classification`.
+It accepts a search ID, a DataFrame of prediction inputs, and the link,
+model, search, and final-report stores.
+
+The helper validates the saved model link and its sources, then loads the
+trusted artifact while enforcing the linked manifest hash. This check
+applies to the same artifact bytes used for deserialization. Existing
+prediction validation handles the new feature inputs.
+
+The response includes search_id, model_id, pipeline_sha256, and result.
+The result retains the existing prediction function's output format.
+Prediction does not retrain the model.
+
+Run `python -m scripts.demo_verified_prediction SEARCH_ID` using an
+existing linked breast-cancer demo model. This is an integration check,
+not a new performance benchmark.
+
+This is an AI function for backend integration. HTTP endpoints, access
+control, request limits, and production serving remain separate work.
+Model files must come from trusted storage; hash checks do not authenticate
+their creator. The helper currently loads the model on each call.

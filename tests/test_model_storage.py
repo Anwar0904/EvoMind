@@ -123,5 +123,38 @@ class ModelStorageTests(unittest.TestCase):
                     self.store.save(self.pipeline, model_id=invalid)
 
 
+
+    def test_matching_link_manifest_hash_allows_loading(self):
+        import hashlib
+
+        self.store.save(self.pipeline, model_id=self.model_id)
+        manifest = self.store.inspect(self.model_id)
+        canonical = json.dumps(
+            manifest,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        loaded = self.store.load_trusted(
+            self.model_id, expected_manifest_sha256=expected
+        )
+        np.testing.assert_array_equal(
+            self.pipeline.predict(self.X),
+            loaded.predict(self.X),
+        )
+
+    def test_mismatched_link_hash_blocks_deserialization(self):
+        self.store.save(self.pipeline, model_id=self.model_id)
+        with patch("backend.models.storage.joblib.load") as load:
+            with self.assertRaisesRegex(ValueError, "verified link"):
+                self.store.load_trusted(
+                    self.model_id,
+                    expected_manifest_sha256="0" * 64,
+                )
+        load.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

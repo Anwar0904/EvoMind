@@ -94,9 +94,29 @@ class LocalModelStore:
         manifest, _ = self._read_verified(model_id)
         return manifest
 
-    def load_trusted(self, model_id: str) -> Pipeline:
+    def load_trusted(
+        self,
+        model_id: str,
+        *,
+        expected_manifest_sha256: str | None = None,
+    ) -> Pipeline:
         """Load only artifacts from a trusted source; checks are not authentication."""
         manifest, payload = self._read_verified(model_id)
+        if expected_manifest_sha256 is not None:
+            canonical = json.dumps(
+                manifest,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+            actual_hash = hashlib.sha256(
+                canonical.encode("utf-8")
+            ).hexdigest()
+            if actual_hash != expected_manifest_sha256:
+                raise ValueError(
+                    "Model manifest does not match the verified link."
+                )
         if manifest["environment"] != current_model_environment():
             raise ValueError("Model environment does not match this runtime.")
         pipeline = joblib.load(io.BytesIO(payload))

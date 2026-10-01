@@ -1,3 +1,5 @@
+from backend.evolution.lineage import build_lineage_event, pipeline_id
+
 from math import isfinite
 from time import perf_counter
 import json
@@ -97,12 +99,8 @@ def run_population_search(
         if deadline_at is not None and perf_counter() >= deadline_at:
             stop_reason = "search_timeout"
             break
-        population = build_next_population(
-            parents,
-            offspring_per_parent=offspring_per_parent,
-            crossover_per_pair=crossover_per_pair,
-            random_seed=random_seed + generation - 1,
-        )
+        lineage = []
+        population = build_next_population(parents, offspring_per_parent=offspring_per_parent, crossover_per_pair=crossover_per_pair, random_seed=random_seed + generation - 1, lineage=lineage)
         llm_attempts = []
         if llm_client is not None:
             previous = [
@@ -123,6 +121,26 @@ def run_population_search(
                 llm_client, parents, proposal_objective,
                 **deadline_options,
             )
+
+            lineage_seen = {pipeline_id(item) for item in population}
+            for attempt in proposals["attempts"]:
+                if "pipeline" not in attempt:
+                    continue
+                child = attempt["pipeline"]
+                index = attempt["parent_index"]
+                identifier = pipeline_id(child)
+                status = (
+                    "skipped_duplicate"
+                    if identifier in lineage_seen else "included"
+                )
+                lineage.append(build_lineage_event(
+                    operator="llm",
+                    parents=[parents[index]],
+                    child=child,
+                    parent_indices=[index],
+                    status=status,
+                ))
+                lineage_seen.add(identifier)
             llm_attempts = proposals["attempts"]
             population = list({
                 _pipeline_key(pipeline): pipeline
@@ -193,6 +211,8 @@ def run_population_search(
             "generation": generation,
             "parents": deepcopy(parents),
             "llm_attempts": deepcopy(llm_attempts),
+            "lineage": deepcopy(lineage),
+            "candidate_pipelines": deepcopy(population),
             "new_evaluations": new_evaluations,
             "total_evaluations": total_evaluations,
             "population": deepcopy(active),

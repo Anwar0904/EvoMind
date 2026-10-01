@@ -30,6 +30,7 @@ def run_population_search(
     llm_client: LLMClient | None = None,
     objective: str = "Improve validation macro F1",
     crossover_per_pair: int = 0,
+    max_evaluations: int | None = None,
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
     if (
@@ -58,6 +59,15 @@ def run_population_search(
     ):
         raise ValueError("random_seed must be an integer from 0 to 2**32 - 1.")
 
+    if max_evaluations is not None and (
+        isinstance(max_evaluations, bool)
+        or not isinstance(max_evaluations, int)
+        or max_evaluations < 1
+    ):
+        raise ValueError("max_evaluations must be a positive integer or None.")
+
+    total_evaluations = 0
+    stop_reason = "max_generations"
     parents = deepcopy(initial_parents)
     measured = {}
     failed = {}
@@ -101,6 +111,10 @@ def run_population_search(
             and _pipeline_key(pipeline) not in failed
         ]
 
+        if max_evaluations is not None:
+            remaining = max_evaluations - total_evaluations
+            pending = pending[:remaining]
+
         if pending:
             report = evaluate_population(
                 pending,
@@ -112,6 +126,7 @@ def run_population_search(
                 random_seed=random_seed,
                 timeout_seconds=timeout_seconds,
             )
+            total_evaluations += len(pending)
             for entry in report["ranked"]:
                 measured[_pipeline_key(entry["pipeline"])] = entry
             for entry in report["failures"]:
@@ -139,13 +154,22 @@ def run_population_search(
             "parents": deepcopy(parents),
             "llm_attempts": deepcopy(llm_attempts),
             "new_evaluations": len(pending),
+            "total_evaluations": total_evaluations,
             "population": deepcopy(active),
             "survivors": deepcopy(survivors),
         })
         parents = [deepcopy(entry["pipeline"]) for entry in survivors]
+        if (
+            max_evaluations is not None
+            and total_evaluations >= max_evaluations
+        ):
+            stop_reason = "max_evaluations"
+            break
 
     return {
         "best_pipeline": deepcopy(survivors[0]["pipeline"]),
         "survivors": deepcopy(survivors),
         "history": history,
+        "total_evaluations": total_evaluations,
+        "stop_reason": stop_reason,
     }

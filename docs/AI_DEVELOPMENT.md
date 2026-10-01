@@ -514,3 +514,19 @@ evaluation caching, and convergence-based survivor selection.
 Identical parents, or parents differing in only one supported setting,
 produce no new crossover children. Crossover does not guarantee better
 performance; children must be evaluated before selection.
+
+## Search Evaluation Budget
+
+`run_population_search` accepts `max_evaluations`, a positive integer
+limiting new candidate evaluations across all generations. The default
+None leaves evaluation count bounded by the generation settings.
+
+Failed evaluations consume budget. Cached results do not consume it
+again. When a population exceeds the remaining budget, candidates are
+evaluated in population order up to the limit.
+
+Results include `total_evaluations` and `stop_reason`, either
+`max_evaluations` or `max_generations`. Selection uses only evaluated,
+converged candidates. If none are eligible, search raises an error.
+
+This limits evaluation count, not total elapsed time or computing cost.

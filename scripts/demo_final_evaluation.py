@@ -3,7 +3,10 @@ from pathlib import Path
 
 from sklearn.datasets import load_breast_cancer
 
-from backend.evaluation.final import evaluate_final_classification
+from backend.evaluation.provenance import (
+    evaluate_verified_final_classification,
+    fingerprint_partitions,
+)
 from backend.evaluation.records import (
     build_final_evaluation_record,
     save_final_evaluation_record,
@@ -27,6 +30,8 @@ def main():
     parent = json.loads(
         (ROOT / "contracts/examples/pipeline.v1.json").read_text()
     )
+    data_fingerprints = fingerprint_partitions(partition)
+
     configuration = {
         "offspring_per_parent": 2,
         "survivor_count": 2,
@@ -51,14 +56,17 @@ def main():
         result,
         dataset_version_id="breast-cancer-development-80pct-seed42-v1",
         evaluation_protocol_id="development-holdout-20pct-seed42-v1",
-        configuration=configuration,
+        configuration={
+            **configuration,
+            "data_fingerprints": data_fingerprints,
+        },
     )
     path = save_search_record(
         record, LocalSearchStore(ROOT / "artifacts/searches")
     )
 
-    final = evaluate_final_classification(
-        result["best_pipeline"],
+    final = evaluate_verified_final_classification(
+        record,
         partition,
         numeric_columns=configuration["numeric_columns"],
         categorical_columns=configuration["categorical_columns"],

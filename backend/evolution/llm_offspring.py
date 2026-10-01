@@ -1,0 +1,80 @@
+from math import isfinite
+from time import perf_counter
+import json
+from copy import deepcopy
+
+from backend.ai.interfaces import LLMClient
+from backend.ai.proposals import propose_pipeline
+from backend.ml.validation import validate_pipeline
+
+
+def generate_llm_offspring(
+    client: LLMClient,
+    parents: list[dict],
+    objective: str,
+    *,
+    deadline_at: float | None = None,
+) -> dict:
+    """Request one LLM offspring per parent and record each attempt."""
+    if not parents:
+        raise ValueError("At least one parent is required.")
+    if not isinstance(objective, str) or not objective.strip():
+        raise ValueError("An objective is required.")
+    for parent in parents:
+        if validate_pipeline(parent):
+            raise ValueError("A parent pipeline is invalid.")
+
+    if deadline_at is not None and (
+        isinstance(deadline_at, bool)
+        or not isinstance(deadline_at, (int, float))
+        or not isfinite(deadline_at)
+    ):
+        raise ValueError("deadline_at must be a finite number.")
+
+    seen = {
+        json.dumps(parent, sort_keys=True, allow_nan=False)
+        for parent in parents
+    }
+    candidates = []
+    attempts = []
+
+    for index, parent in enumerate(parents):
+        proposal_options = {}
+        if deadline_at is not None:
+            remaining = deadline_at - perf_counter()
+            if remaining <= 0:
+                break
+            proposal_options["timeout_seconds"] = remaining
+
+        try:
+            candidate = propose_pipeline(
+                client, parent, objective, **proposal_options
+            )
+            key = json.dumps(candidate, sort_keys=True, allow_nan=False)
+        except Exception as exc:
+            attempts.append({
+                "parent_index": index,
+                "status": "failed",
+                "error_type": type(exc).__name__,
+                "message": str(exc)[:500],
+            })
+            continue
+
+        if key in seen:
+            status = "skipped_duplicate"
+        else:
+            seen.add(key)
+            candidates.append(deepcopy(candidate))
+            status = "proposed"
+
+        attempts.append({
+            "parent_index": index,
+            "status": status,
+            "pipeline": deepcopy(candidate),
+        })
+
+    result = {"candidates": candidates, "attempts": attempts}
+    if deadline_at is not None:
+        result["unattempted_count"] = len(parents) - len(attempts)
+        result["deadline_exhausted"] = perf_counter() >= deadline_at
+    return result

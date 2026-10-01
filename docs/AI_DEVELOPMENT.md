@@ -1,0 +1,787 @@
+# EvoMind AI Development
+
+## Current State
+
+Milestone 0 — Foundation: in progress.
+
+Working branch: feature/ai-foundation.
+
+Verified local environment:
+- Intel Mac.
+- Python 3.13.5.
+- pandas 3.0.6.
+- scikit-learn 1.9.1.
+
+Implemented:
+- Experiment request schema and validation.
+- Configurable resource-request ceilings.
+- Initial classification pipeline schema and validation.
+- Preprocessing and logistic-regression pipeline builder.
+- Training-data validation.
+- Validated training and prediction entry points.
+- Reproducible stratified training/validation split.
+- Accuracy and macro F1 evaluation.
+- Local end-to-end classification demonstration.
+
+Latest verified test suite on macOS: 119 tests passed.
+
+Not yet implemented:
+- Persistent experiment tracking and model storage.
+- Runtime resource enforcement.
+- Platform integration.
+- LLM agents, experiment memory, and evolutionary search.
+- Final research evaluation.
+
+## Environment Setup
+
+Run commands from the EvoMind repository root.
+
+Create the environment:
+```bash
+python3 -m venv .venv
+```
+
+Activate on macOS or Linux:
+```bash
+source .venv/bin/activate
+```
+
+Activate on Windows PowerShell:
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Install recorded dependencies:
+```bash
+python -m pip install -r requirements-ai.txt
+python -m pip check
+```
+
+Each developer creates their own environment.
+The .venv directory is excluded from Git.
+
+requirements-ai.txt records installed package versions.
+Cross-platform installation has not yet been verified.
+
+## Run Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Expected: 119 tests pass.
+
+Test groups:
+- Experiment request validation: 6.
+- Resource policies: 6.
+- Pipeline configuration validation: 10.
+- Pipeline builder: 8.
+- Classification input validation: 15.
+- Feature validation: 12.
+- Training entry point: 7.
+- Prediction entry point: 8.
+- Stratified splitting: 10.
+- Classification metrics: 10.
+- Local experiment storage: 9.
+- Experiment result validation: 14.
+- Code provenance: 4.
+
+## Experiment Request Validation
+
+Files:
+- contracts/experiment-request.v1.schema.json
+- contracts/examples/experiment-request.v1.json
+- backend/core/validation.py
+
+validate_experiment_request(payload) checks required fields,
+types, UUID formats, allowed values, and unexpected fields.
+
+It returns structured errors.
+An empty list means the request matches the schema.
+
+Example UUIDs are synthetic.
+Schema validation does not verify database records or ownership.
+
+## Resource Policy
+
+File: backend/core/policy.py
+
+ResourcePolicy holds configurable development ceilings:
+- Runtime: 300 seconds.
+- Memory: 1024 MB.
+- CPU threads: 2.
+
+validate_experiment_submission(payload, policy) checks:
+1. Experiment request schema.
+2. Requested resources against the policy.
+
+Policy values must be positive integers.
+Booleans are rejected as policy integers.
+
+These are request checks, not runtime enforcement.
+They do not reserve memory or stop a running training process.
+
+## Pipeline Configuration
+
+Files:
+- contracts/pipeline.v1.schema.json
+- contracts/examples/pipeline.v1.json
+- backend/ml/validation.py
+
+Initial supported pipeline:
+- Tabular classification.
+- Numeric median imputation.
+- Optional standard scaling.
+- Categorical most-frequent imputation.
+- One-hot encoding with unknown categories ignored.
+- Logistic regression.
+
+Configurable model parameters:
+- C.
+- max_iter.
+- class_weight.
+
+validate_pipeline(payload) checks schema constraints and rejects
+non-finite numbers such as NaN and infinity.
+
+Other models, feature transformations, and regression remain
+planned extensions.
+
+## Pipeline Builder
+
+File: backend/ml/builder.py
+
+build_pipeline() accepts:
+- Pipeline specification.
+- Numeric feature-column list.
+- Categorical feature-column list.
+
+It returns an unfitted scikit-learn Pipeline.
+
+The builder combines:
+1. Numeric preprocessing.
+2. Categorical preprocessing.
+3. Logistic regression with the lbfgs solver.
+
+Unselected columns are dropped.
+Feature selections must be nonempty overall and contain no duplicates.
+
+The builder does not automatically detect feature types.
+
+ColumnTransformer uses n_jobs=1.
+This is not a process-wide CPU-thread limit.
+
+## Training Input Validation
+
+File: backend/ml/data_validation.py
+
+validate_classification_inputs(X, y) checks:
+- X is a DataFrame and y is a Series.
+- Row counts and indexes match.
+- Row indexes and feature-column names are unique.
+- Column names are nonempty strings.
+- Target labels are present and valid for classification.
+- At least two target classes exist.
+- The named target column is not included in X.
+
+The target-name check does not detect every form of leakage.
+
+validate_feature_columns() checks:
+- Selected columns exist.
+- Each feature is selected only once.
+- Numeric features contain supported finite real numbers.
+- Categorical features contain text values.
+- Selected training columns are not entirely missing.
+
+Missing feature cells are allowed.
+Missing target labels are rejected.
+
+## Validated Training
+
+File: backend/ml/training.py
+
+Use train_classification_pipeline() to:
+1. Validate feature-table and target consistency.
+2. Validate selected features.
+3. Build the pipeline.
+4. Normalize a copy of selected training features.
+5. Fit the pipeline.
+
+Caller data remains unchanged.
+
+TrainingInputError exposes structured errors through its errors attribute.
+Invalid pipeline configurations are rejected by the builder with ValueError.
+
+Entirely missing selected training columns are rejected before fitting.
+The lower-level imputers otherwise have dropping behavior configured.
+
+Preprocessing statistics are learned only during fitting.
+Always split the data before calling this training function.
+
+## Validated Prediction
+
+File: backend/ml/prediction.py
+
+predict_classification_pipeline(pipeline, X_new):
+1. Requires a fitted EvoMind pipeline.
+2. Recovers feature selections from its preprocessor.
+3. Checks new feature values.
+4. Normalizes a copy.
+5. Predicts without refitting.
+
+Returned fields:
+- classes: probability-column order.
+- predictions: predicted class for each input row.
+- probabilities: probability vector for each input row.
+
+Output rows follow input order.
+Input index labels are not included in the returned dictionary.
+
+Entirely missing prediction columns are allowed because imputation
+values were learned during training.
+
+Missing required columns are rejected.
+Unseen text categories are handled by the fitted encoder.
+
+PredictionInputError exposes structured input errors.
+An unfitted pipeline raises scikit-learn's NotFittedError.
+
+## Stratified Splitting
+
+File: backend/evaluation/splitting.py
+
+split_classification_data() creates training and validation partitions.
+
+Defaults:
+- Validation fraction: 0.2.
+- Random seed: 42.
+
+It checks partition sizes and class representation.
+It preserves feature-label alignment and returns disjoint partitions.
+
+The same ordered data, settings, and compatible software environment
+are required to reproduce the split.
+
+This method is intended for independent rows.
+Grouped or time-ordered data requires a different evaluation protocol.
+
+The validation partition is not a reserved final test set.
+
+## Classification Metrics
+
+File: backend/evaluation/metrics.py
+
+evaluate_classification(y_true, y_pred) calculates:
+- Accuracy.
+- Macro F1.
+
+Both inputs must be aligned pandas Series.
+
+The current evaluator requires at least two true classes.
+It permits predictions containing only one class.
+It rejects predicted labels absent from the validation target.
+
+Macro F1 gives each observed true class equal weight.
+Undefined per-class F1 values use zero.
+
+## Local Evaluation Demo
+
+File: scripts/demo_classification.py
+
+Run:
+```bash
+python -m scripts.demo_classification
+```
+
+Flow:
+1. Load the built-in scikit-learn breast cancer sample.
+2. Create an 80/20 stratified split with seed 42.
+3. Fit preprocessing and logistic regression on training rows.
+4. Predict held-out validation rows.
+5. Compute accuracy and macro F1.
+
+Observed local output:
+- Training rows: 455.
+- Validation rows: 114.
+- Accuracy, rounded: 0.9825.
+- Macro F1, rounded: 0.9812.
+
+This demonstrates the local ML workflow.
+It is not a comparative EvoMind research benchmark or final
+untouched test-set evaluation.
+
+The demo saves local JSON records containing configuration, split row IDs, dataset fingerprint, metrics, and package versions. The fitted model is not saved.
+
+## Code Provenance
+
+Files: backend/experiments/provenance.py and tests/test_provenance.py
+
+The local demo records the Git commit, whether tracked or untracked
+changes exist, and the SHA-256 hash of requirements-ai.txt.
+When Git metadata is unavailable, it records null values instead of
+inventing a commit. Four provenance tests cover these behaviors.
+
+A dirty-tree flag does not preserve the changed source code. The
+requirements hash does not prove that installed packages match the file.
+The demo records installed package versions separately.
+
+## Git Workflow
+
+- Develop on feature branches.
+- Run relevant tests before committing implementation changes.
+- Commit related code, tests, contracts, and documentation together.
+- Push changes to the working branch.
+- Feature-branch changes are not automatically merged into main.
+- Never commit secrets, local datasets, or generated model artifacts.
+
+## Next Work
+
+1. Persist experiment configurations, split identities, and measured results.
+2. Add experiment lifecycle handling and controlled execution.
+3. Integrate with the platform through shared contracts.
+4. Complete remaining foundation requirements.
+
+Milestone 0 remains in progress.
+
+## Local Experiment Storage
+
+Implementation: backend/experiments/storage.py
+Tests: tests/test_experiment_storage.py
+
+Nine storage tests passed. Records are stored in artifacts/experiments/.
+Existing records cannot be overwritten through the store.
+Publishing uses hard links and requires filesystem support.
+Generated records are ignored by Git and are not backed up by git push.
+This is local demo storage; full experiment tracking and PostgreSQL integration remain pending.
+
+## LLM Pipeline Proposals
+
+- `backend/ai/interfaces.py` defines the provider interface.
+- `backend/ai/ollama.py` calls a local Ollama model; the model name is configurable.
+- `backend/ai/proposals.py` asks for a pipeline JSON object using the existing
+  `contracts/pipeline.v1.schema.json`, then validates the returned object.
+- Invalid JSON and configurations outside the pipeline schema are rejected.
+- Local development was checked with `qwen2.5:3b`; it is not the chosen
+  production model.
+- A valid proposal is only a candidate. Resource checks and a controlled
+  experiment are still required before it can be evaluated.
+
+## Local Candidate Comparison
+
+`backend/experiments/runner.py` evaluates a schema-valid classification
+pipeline on a supplied holdout split. Its comparison function creates one
+stratified split and evaluates the baseline and candidate on those same rows.
+
+In the built-in breast cancer development dataset, changing logistic
+regression C from 1.0 to 0.1 reduced validation macro F1 from about 0.9812
+to 0.9716 with seed 42 and a 0.2 validation fraction. This is a development
+check, not a final research benchmark.
+
+The comparison currently returns metrics in memory. It does not yet save a
+versioned experiment result or enforce runtime resource limits.
+
+## Completed Experiment Results
+
+`backend/experiments/results.py` builds a completed terminal result from a
+valid experiment request and measured classification metrics. It validates
+the result contract before saving it with `LocalExperimentStore`, which
+refuses to overwrite an existing experiment ID.
+
+The result helper alone does not resolve referenced inputs. The local runner
+uses the resolver interface to check dataset, pipeline, and evaluation
+version IDs before training. It saves completed and failed terminal results.
+Hard runtime resource enforcement remains to be built.
+
+## Local Request Runner
+
+`backend/experiments/resolution.py` defines the AI-side resolver interface.
+The platform can supply a storage-backed implementation without changing
+the training code.
+
+`run_local_classification_request()` checks the request against the resource
+policy, resolves and verifies version IDs, trains on a stratified split, and
+saves a completed or failed result through `LocalExperimentStore`.
+
+The local runner evaluates in a spawned child process and terminates that
+process when its execution deadline expires. The measured deadline begins
+after process startup; input resolution and startup are not covered by a
+strict end-to-end deadline. Requested memory and CPU limits are checked
+against policy ceilings but are not enforced on the running process.
+The process approach is intended to be portable; it has been tested on
+macOS so far. Deployment-platform tests and resource isolation remain.
+
+## Single Evolution Round
+
+`backend/ai/search.py` connects an LLM proposal, two timed classification
+evaluations, and the selection rule in `backend/ai/evolution.py`. Both
+pipelines use the same dataset, validation fraction, and random seed.
+A candidate advances only when its validation macro F1 is higher.
+
+Run `python -m scripts.demo_evolution` for a local Ollama demonstration.
+With `qwen2.5:3b` and the built-in breast cancer dataset, a proposed
+change from C=1.0 to C=0.1 scored about 0.9716 macro F1 versus 0.9812
+for the current pipeline, so the candidate was rejected.
+
+This is one development round, not a complete evolutionary search.
+Repeated selection on one holdout can overfit it. A separate untouched
+test set is required for final evaluation. The demo returns its decision
+in memory and does not save a versioned experiment record.
+
+## Bounded Evolution Search
+
+`run_evolution_search` repeats the proposal, evaluation, and selection
+round up to the requested `max_rounds`. An accepted candidate becomes
+the starting pipeline for the next round. Search history records each
+proposal and decision. Later prompts include recent proposals and their
+macro F1 gains.
+
+An identical pipeline proposed again is recorded as `skipped_duplicate`
+without another training evaluation. Run
+`python -m scripts.demo_evolution_search` for a two-round local demo.
+
+This remains a development search on one validation split. Final
+performance requires a separate untouched test set. The search does
+not yet save versioned records or enforce a total search time budget.
+
+## Population Generation and Survivor Selection
+
+`backend/evolution/mutation.py` generates distinct children by changing
+one parent setting: C, numeric scaler, or class weighting. C currently
+uses the development choices 0.01, 0.1, 1.0, 10.0, and 100.0.
+Generation is seeded and does not modify the parent.
+
+`evaluate_population` measures unique pipelines using identical split
+settings and a timeout per pipeline. It ranks successful evaluations
+by macro F1 and records failed evaluations separately.
+
+The worker's diagnostic API returns metrics, a convergence flag, and
+bounded warning details. The convergence flag means no scikit-learn
+ConvergenceWarning was emitted. Population records retain warnings.
+
+`select_survivors` selects up to the requested number of converged
+candidates by macro F1. It raises an error if no candidates qualify.
+Run `python -m scripts.demo_population` to evaluate one parent and
+four offspring, then select two survivors.
+
+These results remain in memory. A population generation loop,
+crossover, persisted lineage, a total search budget, and evaluation
+on an untouched test set remain to be implemented.
+
+## Population Search Loop
+
+`build_next_population` retains selected parents and generates distinct
+mutations from each. `run_population_search` repeats generation,
+evaluation, and survivor selection up to `max_generations`.
+
+Mutation seeds change between generations while evaluation split
+settings stay fixed. An invocation-local cache reuses successful and
+failed evaluations of identical configurations. The cache is not shared
+between datasets or search invocations.
+
+Generation history records new evaluation counts, population results,
+and selected survivors. Run `python -m scripts.demo_population_search`
+for a two-generation development demonstration.
+
+This loop supports mutation offspring and optional LLM proposals.
+Crossover, persistent lineage, a total search budget, and final
+untouched-test evaluation remain future work.
+
+## Hybrid LLM Population Search
+
+An optional LLM client adds one schema-validated proposal per parent
+to each generation's mutation population. Later proposals receive
+recent evaluation scores and convergence flags as feedback.
+
+Proposal failures and duplicates are recorded in generation history.
+Distinct LLM and mutation candidates share the same evaluator,
+evaluation cache, and convergence-based survivor policy.
+
+Run `python -m scripts.demo_hybrid_search` for a one-generation local
+Ollama demonstration. The production LLM has not been selected.
+Search histories currently remain in memory.
+
+## Crossover Offspring
+
+`generate_crossover` combines numeric scaler, C, max_iter, and
+class_weight settings from two valid parent pipelines. It returns up
+to the requested number of distinct children, excluding the parents.
+
+Population generation and search accept `crossover_per_pair`.
+The default is 0; a positive value enables crossover for each parent
+pair. Crossover, mutation, and LLM candidates share duplicate detection,
+evaluation caching, and convergence-based survivor selection.
+
+Identical parents, or parents differing in only one supported setting,
+produce no new crossover children. Crossover does not guarantee better
+performance; children must be evaluated before selection.
+
+## Search Evaluation Budget
+
+`run_population_search` accepts `max_evaluations`, a positive integer
+limiting new candidate evaluations across all generations. The default
+None leaves evaluation count bounded by the generation settings.
+
+Failed evaluations consume budget. Cached results do not consume it
+again. When a population exceeds the remaining budget, candidates are
+evaluated in population order up to the limit.
+
+Results include `total_evaluations` and `stop_reason`, either
+`max_evaluations` or `max_generations`. Selection uses only evaluated,
+converged candidates. If none are eligible, search raises an error.
+
+This limits evaluation count, not total elapsed time or computing cost.
+
+## Shared Search Time Budget
+
+`run_population_search` accepts `search_timeout_seconds`, a positive
+finite number. The default None disables the shared time deadline.
+
+The search passes one deadline to LLM offspring generation and population
+evaluation. New work stops when time expires. Each training worker receives
+the smaller of its normal timeout and the remaining search time. Ollama
+requests similarly use the smaller configured or per-request timeout.
+
+Only started candidate evaluations consume the evaluation budget.
+Results include duration_seconds and stop_reason; search_timeout indicates
+that the time budget expired. An available eligible winner is returned.
+If no eligible result exists before expiry, search raises TimeoutError.
+
+This is a cooperative deadline, not a hard infrastructure limit. HTTP
+timeouts and worker cleanup can cause overrun. Disconnecting an Ollama
+request does not guarantee cancellation of server-side generation.
+LLM adapters used with timed search must support per-request timeouts.
+
+## Persistent Search Records
+
+`build_search_record` wraps a returned search result in the versioned
+`contracts/search-result.v1.schema.json` format. Records contain search
+identity, creation time, input version labels, configuration, generation
+history, survivors, evaluation totals, stop reason, and duration.
+
+Validation checks structure, finite JSON values, UUID and timestamp,
+sequential generations, evaluation totals, converged survivors, and
+consistency of the final winner.
+
+`save_search_record` validates before using `LocalSearchStore`, which
+publishes complete JSON files without overwriting an existing search ID.
+Run `python -m scripts.demo_saved_search` to save and read back a real
+development search under artifacts/searches.
+
+These are snapshots saved after a search returns. Incremental checkpoints,
+recovery, exact offspring lineage, verified input fingerprints, and records
+for searches that raise before returning remain future work.
+
+## Reserved Test-Set Evaluation
+
+`reserve_classification_test_set` reserves a stratified test partition
+before search. Only development rows are passed to population search,
+which makes its own training/validation split within that partition.
+
+`evaluate_final_classification` refits the selected pipeline on all
+development rows, then reports metrics on reserved test rows. It rejects
+overlapping row identifiers and returns convergence diagnostics.
+
+Run `python -m scripts.demo_final_evaluation` to demonstrate the workflow.
+The demo saves the search before final scoring and prints separate
+validation and test metrics. Test metrics must not guide further selection.
+
+This protocol assumes independent rows with stable identifiers. Grouped
+and temporal datasets need dedicated protocols. Previous use of the demo
+dataset means its scores are development checks, not a fresh benchmark.
+
+Final scoring currently runs locally without the search worker's timeout.
+Final reports can be saved using the linked-record helpers described below.
+Trained model export remains future work.
+
+## Linked Final Evaluation Records
+
+`build_final_evaluation_record` creates a versioned report containing
+test metrics, row counts, convergence diagnostics, the selected pipeline,
+and a link to its source search.
+
+Validation checks the search ID, dataset label, selected pipeline, and
+SHA-256 of the canonical source search record.
+`save_final_evaluation_record` verifies against the persisted search before
+publishing one immutable final report per search ID in the chosen store.
+
+The final-evaluation demo saves reports under artifacts/final_evaluations
+and verifies read-back. Source-record hashes do not fingerprint datasets
+or prove that test data was never used in prior decisions.
+
+## Dataset Fingerprints
+
+`backend/ml/fingerprints.py` computes a versioned SHA-256 fingerprint
+for supported classification data. It includes feature values, targets,
+row order and identifiers, column names, and supported dtype metadata.
+Unsupported scalar types are rejected.
+
+The final-evaluation demo records development and test fingerprints in
+the search configuration before search begins.
+`evaluate_verified_final_classification` checks both partitions against
+those fingerprints before evaluating the recorded winning pipeline.
+Changed data or missing fingerprints are rejected before final training.
+
+Verification: 284 tests passed locally, GitHub Actions passed on Linux
+and Windows, and the real demo saved and read back its linked reports.
+
+Fingerprints detect changes relative to the recorded data. They do not
+prove that test data was never used in earlier decisions. Existing search
+records remain readable, but verified evaluation requires fingerprints.
+
+## Fitted Model Artifacts
+
+`LocalModelStore` saves a fitted scikit-learn pipeline in an immutable
+UUID-named ZIP artifact containing pipeline.joblib and manifest.json.
+The manifest records Python and dependency versions and a payload checksum.
+Existing model IDs cannot be overwritten.
+
+`inspect` verifies the checksum and reads metadata without deserializing
+the model. `load_trusted` checks the recorded environment before loading.
+Only artifacts from trusted training sources may be loaded: a checksum
+detects corruption but does not authenticate the artifact's creator.
+
+`evaluate_final_classification_with_model` returns the report and the
+exact fitted pipeline used for final scoring. Its fingerprint-verified
+counterpart checks the recorded data before fitting. Existing report-only
+evaluation functions remain available.
+
+Run `python -m scripts.demo_model_artifact` to save and reload the final
+model and check identical predictions and probabilities. The demo uses
+the search ID as its model ID. A validated metadata link to the final
+report and production model serving remain future work.
+
+## Model Provenance Links
+
+`backend/models/records.py` builds schema-validated links between a saved
+model artifact, search record, and final-evaluation report. Links record
+their IDs and hashes of the model payload, manifest, search, and report.
+
+Validation reuses the final-report-to-search checks and verifies the model
+checksum without deserializing it. Changed sources or mismatched hashes
+are rejected. Links are immutable, with one saved link per search.
+
+Run `python -m scripts.demo_linked_model` to export the exact final-scoring
+model, save its link, verify read-back, and compare reloaded predictions.
+Links are stored under artifacts/model_links.
+
+These checks establish consistency with the recorded association, not
+independent proof of training history or creator authenticity. Trusted
+export remains responsible for associating the correct model and report.
+The artifacts and link are saved separately, so interrupted exports can
+leave partial outputs. Production serving remains future work.
+
+## Verified Saved-Model Prediction
+
+`backend/models/prediction.py` provides `predict_verified_classification`.
+It accepts a search ID, a DataFrame of prediction inputs, and the link,
+model, search, and final-report stores.
+
+The helper validates the saved model link and its sources, then loads the
+trusted artifact while enforcing the linked manifest hash. This check
+applies to the same artifact bytes used for deserialization. Existing
+prediction validation handles the new feature inputs.
+
+The response includes search_id, model_id, pipeline_sha256, and result.
+The result retains the existing prediction function's output format.
+Prediction does not retrain the model.
+
+Run `python -m scripts.demo_verified_prediction SEARCH_ID` using an
+existing linked breast-cancer demo model. This is an integration check,
+not a new performance benchmark.
+
+This is an AI function for backend integration. HTTP endpoints, access
+control, request limits, and production serving remain separate work.
+Model files must come from trusted storage; hash checks do not authenticate
+their creator. The helper currently loads the model on each call.
+
+## Offspring Lineage
+
+New population-search histories include `candidate_pipelines` and
+`lineage` for each recorded generation. Lineage identifies retained
+parents, mutation children, crossover children, and valid LLM proposals.
+
+Events contain configuration hashes, parent indices, exact setting
+changes relative to each parent, and mutation/crossover seeds.
+Duplicate origins remain recorded while candidate configurations
+are deduplicated. Failed LLM calls remain in `llm_attempts`.
+
+Candidate configurations include generated pipelines that an evaluation
+budget or deadline prevented training. An included lineage event means
+the configuration entered the population, not that it was evaluated
+or selected as a survivor.
+
+Saved-record validation checks event identities, parent references,
+setting changes, duplicate status, and candidate coverage. Older records
+without lineage remain readable; their ancestry is not reconstructed.
+
+Configuration hashes identify specifications, not fitted models.
+Recorded ancestry does not independently prove execution or make LLM
+generation reproducible. Incremental recovery remains future work.
+
+## Generation Checkpoints
+
+`run_population_search` accepts an optional `on_checkpoint` callback.
+After a generation completes evaluation and survivor selection, the
+callback receives an independent copy of completed history, successful
+and failed evaluation caches, survivors, next parents, counts, and
+elapsed duration. Callback errors propagate and stop the search.
+
+`build_search_checkpoint` validates this state and adds versioned
+identity, timestamps, dataset/protocol labels, and configuration.
+Validation checks lineage, history continuity, cache consistency,
+evaluation counts, and next parents.
+
+`LocalCheckpointStore` saves immutable files under
+artifacts/checkpoints/<search_id>/generation-<number>.json.
+A staged complete file is published without replacing an existing
+generation. Loading validates contents and path identity.
+`latest` selects the highest saved generation and raises if that
+checkpoint is invalid rather than silently selecting an older one.
+
+Run:
+- python -m scripts.demo_checkpoint_search
+- python -m scripts.demo_checkpoint_search --interrupt-after-first
+
+Checkpoints preserve completed generation progress. They do not yet
+resume execution automatically or preserve work within an unfinished
+generation. No checkpoint exists before the first eligible generation
+completes. Configuration and dataset metadata must be supplied by the
+caller; checkpoint validation does not independently verify live inputs.
+
+## Verified Checkpoint Resume
+
+`run_population_search` accepts `resume_checkpoint` for mutation and
+crossover searches. Resume validates the checkpoint, development-data
+fingerprint, initial parents, and matching search settings before work
+starts.
+
+It restores completed history, survivors, successful and failed evaluation
+caches, and cumulative evaluation counts. Completed evaluations are not
+repeated. Generation numbering continues from the saved checkpoint.
+
+Evaluation and generation budgets remain unchanged. Recorded active
+elapsed time carries forward; time spent stopped is excluded. An already
+exhausted budget returns the saved winner without starting another generation.
+
+Run `python -m scripts.demo_resume_search SEARCH_ID` to resume a checkpoint
+created by the breast-cancer checkpoint demo.
+
+LLM search resume is not supported yet. Work within an unfinished generation
+is not preserved. Resume does not verify code or dependency compatibility;
+use the same implementation and environment. The deadline remains cooperative.
+
+## Checkpoint Resume Environment Checks
+
+New search checkpoints record Python and selected dependency versions,
+Python implementation, operating system, and CPU architecture at search
+startup. Resume requires these details to match the current runtime before
+data fingerprinting or new search work begins.
+
+Older checkpoints without environment details remain readable, but cannot
+resume under this guard. Start a new search rather than adding current
+environment details to an old checkpoint.
+
+This check does not verify source-code compatibility, native-library builds,
+thread settings, or hardware equivalence. Matching recorded details does
+not guarantee identical numerical results. Use the same implementation
+when resuming. LLM search resume remains unsupported.

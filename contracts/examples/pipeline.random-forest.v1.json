@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "task_type": "classification",
+  "preprocessing": {
+    "numeric": {
+      "imputer": "median",
+      "scaler": "none"
+    },
+    "categorical": {
+      "imputer": "most_frequent",
+      "encoder": "one_hot",
+      "handle_unknown": "ignore"
+    }
+  },
+  "model": {
+    "name": "random_forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": null,
+      "min_samples_leaf": 1,
+      "max_features": "sqrt",
+      "class_weight": null,
+      "random_state": 42
+    }
+  }
+}

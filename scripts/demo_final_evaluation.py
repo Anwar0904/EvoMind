@@ -1,0 +1,77 @@
+import json
+from pathlib import Path
+
+from sklearn.datasets import load_breast_cancer
+
+from backend.evaluation.final import evaluate_final_classification
+from backend.evaluation.test_partition import reserve_classification_test_set
+from backend.evolution.records import build_search_record, save_search_record
+from backend.evolution.search import run_population_search
+from backend.evolution.storage import LocalSearchStore
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    dataset = load_breast_cancer(as_frame=True)
+    partition = reserve_classification_test_set(
+        dataset.data, dataset.target,
+        test_fraction=0.2,
+        random_seed=42,
+    )
+    parent = json.loads(
+        (ROOT / "contracts/examples/pipeline.v1.json").read_text()
+    )
+    configuration = {
+        "offspring_per_parent": 2,
+        "survivor_count": 2,
+        "max_generations": 2,
+        "numeric_columns": dataset.data.columns.tolist(),
+        "categorical_columns": [],
+        "validation_fraction": 0.2,
+        "random_seed": 42,
+        "timeout_seconds": 30,
+        "crossover_per_pair": 2,
+        "max_evaluations": 6,
+        "search_timeout_seconds": 120,
+    }
+
+    result = run_population_search(
+        [parent],
+        partition.X_development,
+        partition.y_development,
+        **configuration,
+    )
+    record = build_search_record(
+        result,
+        dataset_version_id="breast-cancer-development-80pct-seed42-v1",
+        evaluation_protocol_id="development-holdout-20pct-seed42-v1",
+        configuration=configuration,
+    )
+    path = save_search_record(
+        record, LocalSearchStore(ROOT / "artifacts/searches")
+    )
+
+    final = evaluate_final_classification(
+        result["best_pipeline"],
+        partition,
+        numeric_columns=configuration["numeric_columns"],
+        categorical_columns=configuration["categorical_columns"],
+    )
+
+    print("Search ID:", record["search_id"])
+    print("Development rows:", final["development_rows"])
+    print("Reserved test rows:", final["test_rows"])
+    print("Search evaluations:", result["total_evaluations"])
+    print("Selected validation metrics:", result["survivors"][0]["metrics"])
+    print("Final test metrics:", final["test_metrics"])
+    print("Final fit converged:", final["converged"])
+    print("Saved search:", path)
+    for warning in final["warnings"]:
+        print("Warning:", warning["category"], warning["message"])
+    print("PASS: search used development rows; final scoring used reserved test rows")
+
+
+if __name__ == "__main__":
+    main()

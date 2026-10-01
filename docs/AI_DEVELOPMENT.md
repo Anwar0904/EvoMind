@@ -570,3 +570,25 @@ development search under artifacts/searches.
 These are snapshots saved after a search returns. Incremental checkpoints,
 recovery, exact offspring lineage, verified input fingerprints, and records
 for searches that raise before returning remain future work.
+
+## Reserved Test-Set Evaluation
+
+`reserve_classification_test_set` reserves a stratified test partition
+before search. Only development rows are passed to population search,
+which makes its own training/validation split within that partition.
+
+`evaluate_final_classification` refits the selected pipeline on all
+development rows, then reports metrics on reserved test rows. It rejects
+overlapping row identifiers and returns convergence diagnostics.
+
+Run `python -m scripts.demo_final_evaluation` to demonstrate the workflow.
+The demo saves the search before final scoring and prints separate
+validation and test metrics. Test metrics must not guide further selection.
+
+This protocol assumes independent rows with stable identifiers. Grouped
+and temporal datasets need dedicated protocols. Previous use of the demo
+dataset means its scores are development checks, not a fresh benchmark.
+
+Final scoring currently runs locally without the search worker's timeout.
+The final report is returned in memory; persisted final reports and trained
+model export remain future work.

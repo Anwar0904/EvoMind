@@ -627,3 +627,25 @@ and Windows, and the real demo saved and read back its linked reports.
 Fingerprints detect changes relative to the recorded data. They do not
 prove that test data was never used in earlier decisions. Existing search
 records remain readable, but verified evaluation requires fingerprints.
+
+## Fitted Model Artifacts
+
+`LocalModelStore` saves a fitted scikit-learn pipeline in an immutable
+UUID-named ZIP artifact containing pipeline.joblib and manifest.json.
+The manifest records Python and dependency versions and a payload checksum.
+Existing model IDs cannot be overwritten.
+
+`inspect` verifies the checksum and reads metadata without deserializing
+the model. `load_trusted` checks the recorded environment before loading.
+Only artifacts from trusted training sources may be loaded: a checksum
+detects corruption but does not authenticate the artifact's creator.
+
+`evaluate_final_classification_with_model` returns the report and the
+exact fitted pipeline used for final scoring. Its fingerprint-verified
+counterpart checks the recorded data before fitting. Existing report-only
+evaluation functions remain available.
+
+Run `python -m scripts.demo_model_artifact` to save and reload the final
+model and check identical predictions and probabilities. The demo uses
+the search ID as its model ID. A validated metadata link to the final
+report and production model serving remain future work.

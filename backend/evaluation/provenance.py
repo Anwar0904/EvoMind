@@ -1,4 +1,9 @@
-from backend.evaluation.final import evaluate_final_classification
+from sklearn.pipeline import Pipeline
+
+from backend.evaluation.final import (
+    evaluate_final_classification,
+    evaluate_final_classification_with_model,
+)
 from backend.evaluation.test_partition import DevelopmentTestSplit
 from backend.evolution.records import validate_search_record
 from backend.ml.fingerprints import fingerprint_classification_data
@@ -43,6 +48,26 @@ def evaluate_verified_final_classification(
     verify_partition_fingerprints(partition, expected)
 
     return evaluate_final_classification(
+        search_record["result"]["best_pipeline"],
+        partition,
+        numeric_columns=numeric_columns,
+        categorical_columns=categorical_columns,
+    )
+
+
+def evaluate_verified_final_classification_with_model(
+    search_record: dict,
+    partition: DevelopmentTestSplit,
+    *,
+    numeric_columns: list[str],
+    categorical_columns: list[str],
+) -> tuple[dict, Pipeline]:
+    """Verify recorded data and return the final report and fitted model."""
+    validate_search_record(search_record)
+    expected = search_record["configuration"].get("data_fingerprints")
+    verify_partition_fingerprints(partition, expected)
+
+    return evaluate_final_classification_with_model(
         search_record["result"]["best_pipeline"],
         partition,
         numeric_columns=numeric_columns,

@@ -570,3 +570,40 @@ development search under artifacts/searches.
 These are snapshots saved after a search returns. Incremental checkpoints,
 recovery, exact offspring lineage, verified input fingerprints, and records
 for searches that raise before returning remain future work.
+
+## Reserved Test-Set Evaluation
+
+`reserve_classification_test_set` reserves a stratified test partition
+before search. Only development rows are passed to population search,
+which makes its own training/validation split within that partition.
+
+`evaluate_final_classification` refits the selected pipeline on all
+development rows, then reports metrics on reserved test rows. It rejects
+overlapping row identifiers and returns convergence diagnostics.
+
+Run `python -m scripts.demo_final_evaluation` to demonstrate the workflow.
+The demo saves the search before final scoring and prints separate
+validation and test metrics. Test metrics must not guide further selection.
+
+This protocol assumes independent rows with stable identifiers. Grouped
+and temporal datasets need dedicated protocols. Previous use of the demo
+dataset means its scores are development checks, not a fresh benchmark.
+
+Final scoring currently runs locally without the search worker's timeout.
+Final reports can be saved using the linked-record helpers described below.
+Trained model export remains future work.
+
+## Linked Final Evaluation Records
+
+`build_final_evaluation_record` creates a versioned report containing
+test metrics, row counts, convergence diagnostics, the selected pipeline,
+and a link to its source search.
+
+Validation checks the search ID, dataset label, selected pipeline, and
+SHA-256 of the canonical source search record.
+`save_final_evaluation_record` verifies against the persisted search before
+publishing one immutable final report per search ID in the chosen store.
+
+The final-evaluation demo saves reports under artifacts/final_evaluations
+and verifies read-back. Source-record hashes do not fingerprint datasets
+or prove that test data was never used in prior decisions.

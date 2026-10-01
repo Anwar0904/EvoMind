@@ -39,6 +39,7 @@ def run_population_search(
     max_evaluations: int | None = None,
     search_timeout_seconds: float | None = None,
     on_checkpoint: Callable[[dict], None] | None = None,
+    resume_checkpoint: dict | None = None,
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
 
@@ -85,23 +86,83 @@ def run_population_search(
     ):
         raise ValueError("search_timeout_seconds must be positive and finite.")
 
+
+    restored = None
+    if resume_checkpoint is not None:
+        if llm_client is not None:
+            raise ValueError("LLM checkpoint resume is not supported yet.")
+        from backend.evolution.resume import prepare_search_resume
+
+        restored = prepare_search_resume(
+            resume_checkpoint,
+            X,
+            y,
+            initial_parents=initial_parents,
+            configuration={
+                "offspring_per_parent": offspring_per_parent,
+                "survivor_count": survivor_count,
+                "max_generations": max_generations,
+                "numeric_columns": numeric_columns,
+                "categorical_columns": categorical_columns,
+                "validation_fraction": validation_fraction,
+                "random_seed": random_seed,
+                "timeout_seconds": timeout_seconds,
+                "crossover_per_pair": crossover_per_pair,
+                "max_evaluations": max_evaluations,
+                "search_timeout_seconds": search_timeout_seconds,
+            },
+        )
+
+    elapsed_before = 0.0 if restored is None else restored["duration_seconds"]
     started = perf_counter()
     deadline_at = (
         None if search_timeout_seconds is None
-        else started + search_timeout_seconds
+        else started + search_timeout_seconds - elapsed_before
     )
     deadline_options = (
         {} if deadline_at is None else {"deadline_at": deadline_at}
     )
-    survivors = []
-    total_evaluations = 0
+    survivors = [] if restored is None else restored["survivors"]
+    total_evaluations = (
+        0 if restored is None else restored["total_evaluations"]
+    )
     stop_reason = "max_generations"
-    parents = deepcopy(initial_parents)
-    measured = {}
-    failed = {}
-    history = []
+    parents = (
+        deepcopy(initial_parents) if restored is None
+        else restored["next_parents"]
+    )
+    measured = (
+        {} if restored is None else {
+            _pipeline_key(entry["pipeline"]): entry
+            for entry in restored["measured"]
+        }
+    )
+    failed = (
+        {} if restored is None else {
+            _pipeline_key(entry["pipeline"]): entry
+            for entry in restored["failed"]
+        }
+    )
+    history = [] if restored is None else restored["history"]
+    first_generation = (
+        1 if restored is None else restored["completed_generations"] + 1
+    )
+    last_generation = max_generations
+    if restored is not None:
+        if (
+            search_timeout_seconds is not None
+            and elapsed_before >= search_timeout_seconds
+        ):
+            stop_reason = "search_timeout"
+            last_generation = first_generation - 1
+        elif (
+            max_evaluations is not None
+            and total_evaluations >= max_evaluations
+        ):
+            stop_reason = "max_evaluations"
+            last_generation = first_generation - 1
 
-    for generation in range(1, max_generations + 1):
+    for generation in range(first_generation, last_generation + 1):
         if deadline_at is not None and perf_counter() >= deadline_at:
             stop_reason = "search_timeout"
             break
@@ -236,7 +297,7 @@ def run_population_search(
                     entry["pipeline"] for entry in survivors
                 ],
                 "total_evaluations": total_evaluations,
-                "duration_seconds": perf_counter() - started,
+                "duration_seconds": elapsed_before + (perf_counter() - started),
             }))
         parents = [deepcopy(entry["pipeline"]) for entry in survivors]
         if deadline_at is not None and perf_counter() >= deadline_at:
@@ -260,5 +321,5 @@ def run_population_search(
         "history": history,
         "total_evaluations": total_evaluations,
         "stop_reason": stop_reason,
-        "duration_seconds": perf_counter() - started,
+        "duration_seconds": elapsed_before + (perf_counter() - started),
     }

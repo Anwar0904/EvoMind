@@ -747,3 +747,25 @@ resume execution automatically or preserve work within an unfinished
 generation. No checkpoint exists before the first eligible generation
 completes. Configuration and dataset metadata must be supplied by the
 caller; checkpoint validation does not independently verify live inputs.
+
+## Verified Checkpoint Resume
+
+`run_population_search` accepts `resume_checkpoint` for mutation and
+crossover searches. Resume validates the checkpoint, development-data
+fingerprint, initial parents, and matching search settings before work
+starts.
+
+It restores completed history, survivors, successful and failed evaluation
+caches, and cumulative evaluation counts. Completed evaluations are not
+repeated. Generation numbering continues from the saved checkpoint.
+
+Evaluation and generation budgets remain unchanged. Recorded active
+elapsed time carries forward; time spent stopped is excluded. An already
+exhausted budget returns the saved winner without starting another generation.
+
+Run `python -m scripts.demo_resume_search SEARCH_ID` to resume a checkpoint
+created by the breast-cancer checkpoint demo.
+
+LLM search resume is not supported yet. Work within an unfinished generation
+is not preserved. Resume does not verify code or dependency compatibility;
+use the same implementation and environment. The deadline remains cooperative.

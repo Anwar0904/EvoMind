@@ -942,6 +942,123 @@
                   }
                 },
                 "minItems": 1
+              },
+              "lineage": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/lineage_event"
+                }
+              },
+              "candidate_pipelines": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "EvoMind Pipeline Specification v1",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "schema_version",
+                    "task_type",
+                    "preprocessing",
+                    "model"
+                  ],
+                  "properties": {
+                    "schema_version": {
+                      "const": "1.0"
+                    },
+                    "task_type": {
+                      "const": "classification"
+                    },
+                    "preprocessing": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "numeric",
+                        "categorical"
+                      ],
+                      "properties": {
+                        "numeric": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "imputer",
+                            "scaler"
+                          ],
+                          "properties": {
+                            "imputer": {
+                              "const": "median"
+                            },
+                            "scaler": {
+                              "enum": [
+                                "standard",
+                                "none"
+                              ]
+                            }
+                          }
+                        },
+                        "categorical": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "imputer",
+                            "encoder",
+                            "handle_unknown"
+                          ],
+                          "properties": {
+                            "imputer": {
+                              "const": "most_frequent"
+                            },
+                            "encoder": {
+                              "const": "one_hot"
+                            },
+                            "handle_unknown": {
+                              "const": "ignore"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "model": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "name",
+                        "hyperparameters"
+                      ],
+                      "properties": {
+                        "name": {
+                          "const": "logistic_regression"
+                        },
+                        "hyperparameters": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "C",
+                            "max_iter",
+                            "class_weight"
+                          ],
+                          "properties": {
+                            "C": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "max_iter": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "class_weight": {
+                              "enum": [
+                                null,
+                                "balanced"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           },
@@ -966,5 +1083,175 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "EvoMind Search Result v1"
+  "title": "EvoMind Search Result v1",
+  "$defs": {
+    "lineage_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operator",
+        "parent_ids",
+        "parent_indices",
+        "child_id",
+        "status",
+        "random_seed",
+        "changes"
+      ],
+      "properties": {
+        "operator": {
+          "enum": [
+            "retained",
+            "mutation",
+            "crossover",
+            "llm"
+          ]
+        },
+        "parent_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "parent_indices": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "child_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "status": {
+          "enum": [
+            "included",
+            "skipped_duplicate"
+          ]
+        },
+        "random_seed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "parent_id",
+              "path",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "parent_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "before": {},
+              "after": {}
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operator": {
+                "const": "retained"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "parent_ids": {
+                "minItems": 1,
+                "maxItems": 1
+              },
+              "parent_indices": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operator": {
+                "const": "mutation"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "parent_ids": {
+                "minItems": 1,
+                "maxItems": 1
+              },
+              "parent_indices": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operator": {
+                "const": "crossover"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "parent_ids": {
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "parent_indices": {
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operator": {
+                "const": "llm"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "parent_ids": {
+                "minItems": 1,
+                "maxItems": 1
+              },
+              "parent_indices": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
 }

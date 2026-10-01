@@ -1,3 +1,5 @@
+from backend.evolution.lineage import validate_generation_lineage
+
 import json
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -74,6 +76,9 @@ def validate_search_record(record: dict) -> None:
         raise ValueError("Final survivors do not match the last generation.")
     if result["best_pipeline"] != result["survivors"][0]["pipeline"]:
         raise ValueError("Best pipeline does not match the first survivor.")
+
+    for generation in record["result"]["history"]:
+        validate_generation_lineage(generation)
 
 
 def build_search_record(

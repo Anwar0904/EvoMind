@@ -693,3 +693,27 @@ This is an AI function for backend integration. HTTP endpoints, access
 control, request limits, and production serving remain separate work.
 Model files must come from trusted storage; hash checks do not authenticate
 their creator. The helper currently loads the model on each call.
+
+## Offspring Lineage
+
+New population-search histories include `candidate_pipelines` and
+`lineage` for each recorded generation. Lineage identifies retained
+parents, mutation children, crossover children, and valid LLM proposals.
+
+Events contain configuration hashes, parent indices, exact setting
+changes relative to each parent, and mutation/crossover seeds.
+Duplicate origins remain recorded while candidate configurations
+are deduplicated. Failed LLM calls remain in `llm_attempts`.
+
+Candidate configurations include generated pipelines that an evaluation
+budget or deadline prevented training. An included lineage event means
+the configuration entered the population, not that it was evaluated
+or selected as a survivor.
+
+Saved-record validation checks event identities, parent references,
+setting changes, duplicate status, and candidate coverage. Older records
+without lineage remain readable; their ancestry is not reconstructed.
+
+Configuration hashes identify specifications, not fitted models.
+Recorded ancestry does not independently prove execution or make LLM
+generation reproducible. Incremental recovery remains future work.

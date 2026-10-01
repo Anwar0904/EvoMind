@@ -717,3 +717,33 @@ without lineage remain readable; their ancestry is not reconstructed.
 Configuration hashes identify specifications, not fitted models.
 Recorded ancestry does not independently prove execution or make LLM
 generation reproducible. Incremental recovery remains future work.
+
+## Generation Checkpoints
+
+`run_population_search` accepts an optional `on_checkpoint` callback.
+After a generation completes evaluation and survivor selection, the
+callback receives an independent copy of completed history, successful
+and failed evaluation caches, survivors, next parents, counts, and
+elapsed duration. Callback errors propagate and stop the search.
+
+`build_search_checkpoint` validates this state and adds versioned
+identity, timestamps, dataset/protocol labels, and configuration.
+Validation checks lineage, history continuity, cache consistency,
+evaluation counts, and next parents.
+
+`LocalCheckpointStore` saves immutable files under
+artifacts/checkpoints/<search_id>/generation-<number>.json.
+A staged complete file is published without replacing an existing
+generation. Loading validates contents and path identity.
+`latest` selects the highest saved generation and raises if that
+checkpoint is invalid rather than silently selecting an older one.
+
+Run:
+- python -m scripts.demo_checkpoint_search
+- python -m scripts.demo_checkpoint_search --interrupt-after-first
+
+Checkpoints preserve completed generation progress. They do not yet
+resume execution automatically or preserve work within an unfinished
+generation. No checkpoint exists before the first eligible generation
+completes. Configuration and dataset metadata must be supplied by the
+caller; checkpoint validation does not independently verify live inputs.

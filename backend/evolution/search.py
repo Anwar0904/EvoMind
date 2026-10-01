@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from backend.evolution.lineage import build_lineage_event, pipeline_id
 
 from math import isfinite
@@ -36,8 +38,12 @@ def run_population_search(
     crossover_per_pair: int = 0,
     max_evaluations: int | None = None,
     search_timeout_seconds: float | None = None,
+    on_checkpoint: Callable[[dict], None] | None = None,
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
+
+    if on_checkpoint is not None and not callable(on_checkpoint):
+        raise ValueError("on_checkpoint must be callable or None.")
     if (
         isinstance(crossover_per_pair, bool)
         or not isinstance(crossover_per_pair, int)
@@ -218,6 +224,20 @@ def run_population_search(
             "population": deepcopy(active),
             "survivors": deepcopy(survivors),
         })
+
+        if on_checkpoint is not None:
+            on_checkpoint(deepcopy({
+                "completed_generations": generation,
+                "history": history,
+                "measured": list(measured.values()),
+                "failed": list(failed.values()),
+                "survivors": survivors,
+                "next_parents": [
+                    entry["pipeline"] for entry in survivors
+                ],
+                "total_evaluations": total_evaluations,
+                "duration_seconds": perf_counter() - started,
+            }))
         parents = [deepcopy(entry["pipeline"]) for entry in survivors]
         if deadline_at is not None and perf_counter() >= deadline_at:
             stop_reason = "search_timeout"

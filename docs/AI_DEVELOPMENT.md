@@ -649,3 +649,23 @@ Run `python -m scripts.demo_model_artifact` to save and reload the final
 model and check identical predictions and probabilities. The demo uses
 the search ID as its model ID. A validated metadata link to the final
 report and production model serving remain future work.
+
+## Model Provenance Links
+
+`backend/models/records.py` builds schema-validated links between a saved
+model artifact, search record, and final-evaluation report. Links record
+their IDs and hashes of the model payload, manifest, search, and report.
+
+Validation reuses the final-report-to-search checks and verifies the model
+checksum without deserializing it. Changed sources or mismatched hashes
+are rejected. Links are immutable, with one saved link per search.
+
+Run `python -m scripts.demo_linked_model` to export the exact final-scoring
+model, save its link, verify read-back, and compare reloaded predictions.
+Links are stored under artifacts/model_links.
+
+These checks establish consistency with the recorded association, not
+independent proof of training history or creator authenticity. Trusted
+export remains responsible for associating the correct model and report.
+The artifacts and link are saved separately, so interrupted exports can
+leave partial outputs. Production serving remains future work.

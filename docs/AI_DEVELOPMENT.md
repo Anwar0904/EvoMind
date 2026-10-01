@@ -607,3 +607,23 @@ publishing one immutable final report per search ID in the chosen store.
 The final-evaluation demo saves reports under artifacts/final_evaluations
 and verifies read-back. Source-record hashes do not fingerprint datasets
 or prove that test data was never used in prior decisions.
+
+## Dataset Fingerprints
+
+`backend/ml/fingerprints.py` computes a versioned SHA-256 fingerprint
+for supported classification data. It includes feature values, targets,
+row order and identifiers, column names, and supported dtype metadata.
+Unsupported scalar types are rejected.
+
+The final-evaluation demo records development and test fingerprints in
+the search configuration before search begins.
+`evaluate_verified_final_classification` checks both partitions against
+those fingerprints before evaluating the recorded winning pipeline.
+Changed data or missing fingerprints are rejected before final training.
+
+Verification: 284 tests passed locally, GitHub Actions passed on Linux
+and Windows, and the real demo saved and read back its linked reports.
+
+Fingerprints detect changes relative to the recorded data. They do not
+prove that test data was never used in earlier decisions. Existing search
+records remain readable, but verified evaluation requires fingerprints.

@@ -129,5 +129,59 @@ class DataProvenanceTests(unittest.TestCase):
         evaluate.assert_not_called()
 
 
+
+    def test_verified_model_return_preserves_evaluator_objects(self):
+        from unittest.mock import patch
+        from backend.evaluation.provenance import (
+            evaluate_verified_final_classification_with_model,
+        )
+
+        report = {"test_metrics": {"accuracy": 0.8, "f1_macro": 0.8}}
+        model = object()
+        with patch(
+            "backend.evaluation.provenance."
+            "evaluate_final_classification_with_model",
+            return_value=(report, model),
+        ) as evaluate:
+            actual_report, actual_model = (
+                evaluate_verified_final_classification_with_model(
+                    self.search,
+                    self.partition,
+                    numeric_columns=["value"],
+                    categorical_columns=[],
+                )
+            )
+
+        self.assertIs(actual_report, report)
+        self.assertIs(actual_model, model)
+        evaluate.assert_called_once()
+        self.assertEqual(
+            evaluate.call_args.args[0],
+            self.search["result"]["best_pipeline"],
+        )
+
+    def test_changed_data_blocks_model_return_before_training(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+        from backend.evaluation.provenance import (
+            evaluate_verified_final_classification_with_model,
+        )
+
+        changed = deepcopy(self.partition)
+        changed.X_test.iloc[0, 0] = -9999
+        with patch(
+            "backend.evaluation.provenance."
+            "evaluate_final_classification_with_model"
+        ) as evaluate:
+            with self.assertRaisesRegex(ValueError, "fingerprint"):
+                evaluate_verified_final_classification_with_model(
+                    self.search,
+                    changed,
+                    numeric_columns=["value"],
+                    categorical_columns=[],
+                )
+        evaluate.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

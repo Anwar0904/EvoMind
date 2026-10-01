@@ -550,3 +550,23 @@ This is a cooperative deadline, not a hard infrastructure limit. HTTP
 timeouts and worker cleanup can cause overrun. Disconnecting an Ollama
 request does not guarantee cancellation of server-side generation.
 LLM adapters used with timed search must support per-request timeouts.
+
+## Persistent Search Records
+
+`build_search_record` wraps a returned search result in the versioned
+`contracts/search-result.v1.schema.json` format. Records contain search
+identity, creation time, input version labels, configuration, generation
+history, survivors, evaluation totals, stop reason, and duration.
+
+Validation checks structure, finite JSON values, UUID and timestamp,
+sequential generations, evaluation totals, converged survivors, and
+consistency of the final winner.
+
+`save_search_record` validates before using `LocalSearchStore`, which
+publishes complete JSON files without overwriting an existing search ID.
+Run `python -m scripts.demo_saved_search` to save and read back a real
+development search under artifacts/searches.
+
+These are snapshots saved after a search returns. Incremental checkpoints,
+recovery, exact offspring lineage, verified input fingerprints, and records
+for searches that raise before returning remain future work.

@@ -1,3 +1,4 @@
+from backend.evolution.environment import validate_resume_environment
 import json
 from copy import deepcopy
 
@@ -34,6 +35,7 @@ def prepare_search_resume(
 ) -> dict:
     """Verify live inputs before returning independent saved state."""
     validate_search_checkpoint(checkpoint)
+    validate_resume_environment(checkpoint["state"].get("environment"))
     saved = checkpoint["configuration"]
 
     for name in REQUIRED_SETTINGS:

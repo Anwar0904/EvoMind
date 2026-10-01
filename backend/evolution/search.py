@@ -1,3 +1,4 @@
+from backend.evolution.environment import current_search_environment
 from collections.abc import Callable
 
 from backend.evolution.lineage import build_lineage_event, pipeline_id
@@ -114,6 +115,7 @@ def run_population_search(
         )
 
     elapsed_before = 0.0 if restored is None else restored["duration_seconds"]
+    search_environment = current_search_environment()
     started = perf_counter()
     deadline_at = (
         None if search_timeout_seconds is None
@@ -288,6 +290,7 @@ def run_population_search(
 
         if on_checkpoint is not None:
             on_checkpoint(deepcopy({
+                "environment": deepcopy(search_environment),
                 "completed_generations": generation,
                 "history": history,
                 "measured": list(measured.values()),

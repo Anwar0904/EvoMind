@@ -769,3 +769,19 @@ created by the breast-cancer checkpoint demo.
 LLM search resume is not supported yet. Work within an unfinished generation
 is not preserved. Resume does not verify code or dependency compatibility;
 use the same implementation and environment. The deadline remains cooperative.
+
+## Checkpoint Resume Environment Checks
+
+New search checkpoints record Python and selected dependency versions,
+Python implementation, operating system, and CPU architecture at search
+startup. Resume requires these details to match the current runtime before
+data fingerprinting or new search work begins.
+
+Older checkpoints without environment details remain readable, but cannot
+resume under this guard. Start a new search rather than adding current
+environment details to an old checkpoint.
+
+This check does not verify source-code compatibility, native-library builds,
+thread settings, or hardware equivalence. Matching recorded details does
+not guarantee identical numerical results. Use the same implementation
+when resuming. LLM search resume remains unsupported.

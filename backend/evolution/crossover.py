@@ -24,12 +24,29 @@ def generate_crossover(
     if isinstance(random_seed, bool) or not isinstance(random_seed, int):
         raise ValueError("random_seed must be an integer.")
 
-    paths = [
-        ("preprocessing", "numeric", "scaler"),
-        ("model", "hyperparameters", "C"),
-        ("model", "hyperparameters", "max_iter"),
-        ("model", "hyperparameters", "class_weight"),
-    ]
+    model_name = parent_a["model"]["name"]
+    if model_name != parent_b["model"]["name"]:
+        return []
+
+    if model_name == "logistic_regression":
+        paths = [
+            ("preprocessing", "numeric", "scaler"),
+            ("model", "hyperparameters", "C"),
+            ("model", "hyperparameters", "max_iter"),
+            ("model", "hyperparameters", "class_weight"),
+        ]
+    elif model_name == "random_forest":
+        paths = [
+            ("preprocessing", "numeric", "scaler"),
+            ("model", "hyperparameters", "n_estimators"),
+            ("model", "hyperparameters", "max_depth"),
+            ("model", "hyperparameters", "min_samples_leaf"),
+            ("model", "hyperparameters", "max_features"),
+            ("model", "hyperparameters", "class_weight"),
+            ("model", "hyperparameters", "random_state"),
+        ]
+    else:
+        raise ValueError("Unsupported model for crossover.")
 
     def key(pipeline):
         return json.dumps(pipeline, sort_keys=True, allow_nan=False)

@@ -1,3 +1,4 @@
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -84,12 +85,28 @@ def build_pipeline(
 
     parameters = specification["model"]["hyperparameters"]
 
-    classifier = LogisticRegression(
-        C=float(parameters["C"]),
-        max_iter=int(parameters["max_iter"]),
-        class_weight=parameters["class_weight"],
-        solver="lbfgs",
-    )
+    if specification["model"]["name"] == "logistic_regression":
+        classifier = LogisticRegression(
+            C=float(parameters["C"]),
+            max_iter=int(parameters["max_iter"]),
+            class_weight=parameters["class_weight"],
+            solver="lbfgs",
+        )
+    elif specification["model"]["name"] == "random_forest":
+        classifier = RandomForestClassifier(
+            n_estimators=int(parameters["n_estimators"]),
+            max_depth=(
+                None if parameters["max_depth"] is None
+                else int(parameters["max_depth"])
+            ),
+            min_samples_leaf=int(parameters["min_samples_leaf"]),
+            max_features=parameters["max_features"],
+            class_weight=parameters["class_weight"],
+            random_state=int(parameters["random_state"]),
+            n_jobs=1,
+        )
+    else:
+        raise ValueError("Unsupported model.")
 
     return Pipeline([
         ("preprocessor", preprocessor),

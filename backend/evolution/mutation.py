@@ -14,18 +14,34 @@ def generate_offspring(
     """Generate distinct valid children by changing one parent setting."""
     if validate_pipeline(parent):
         raise ValueError("The parent pipeline is invalid.")
-    if not isfinite(parent["model"]["hyperparameters"]["C"]):
-        raise ValueError("The parent's C must be finite.")
+    if parent["model"]["name"] == "logistic_regression":
+        if not isfinite(parent["model"]["hyperparameters"]["C"]):
+            raise ValueError("The parent's C must be finite.")
     if isinstance(count, bool) or not isinstance(count, int) or count < 1:
         raise ValueError("count must be a positive integer.")
     if isinstance(random_seed, bool) or not isinstance(random_seed, int):
         raise ValueError("random_seed must be an integer.")
 
-    choices = (
-        (("model", "hyperparameters", "C"), (0.01, 0.1, 1.0, 10.0, 100.0)),
-        (("preprocessing", "numeric", "scaler"), ("standard", "none")),
-        (("model", "hyperparameters", "class_weight"), (None, "balanced")),
-    )
+    if parent["model"]["name"] == "logistic_regression":
+        choices = (
+            (("model", "hyperparameters", "C"), (0.01, 0.1, 1.0, 10.0, 100.0)),
+            (("preprocessing", "numeric", "scaler"), ("standard", "none")),
+            (("model", "hyperparameters", "class_weight"), (None, "balanced")),
+        )
+    elif parent["model"]["name"] == "random_forest":
+        choices = (
+            (("model", "hyperparameters", "n_estimators"), (50, 100, 200)),
+            (("model", "hyperparameters", "max_depth"), (None, 4, 8, 16)),
+            (("model", "hyperparameters", "min_samples_leaf"), (1, 2, 4)),
+            (("model", "hyperparameters", "max_features"), ("sqrt", "log2", None)),
+            (
+                ("model", "hyperparameters", "class_weight"),
+                (None, "balanced", "balanced_subsample"),
+            ),
+            (("preprocessing", "numeric", "scaler"), ("standard", "none")),
+        )
+    else:
+        raise ValueError("Unsupported model for mutation.")
     children = []
     for path, values in choices:
         section, group, setting = path

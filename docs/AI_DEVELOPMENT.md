@@ -409,3 +409,164 @@ strict end-to-end deadline. Requested memory and CPU limits are checked
 against policy ceilings but are not enforced on the running process.
 The process approach is intended to be portable; it has been tested on
 macOS so far. Deployment-platform tests and resource isolation remain.
+
+## Single Evolution Round
+
+`backend/ai/search.py` connects an LLM proposal, two timed classification
+evaluations, and the selection rule in `backend/ai/evolution.py`. Both
+pipelines use the same dataset, validation fraction, and random seed.
+A candidate advances only when its validation macro F1 is higher.
+
+Run `python -m scripts.demo_evolution` for a local Ollama demonstration.
+With `qwen2.5:3b` and the built-in breast cancer dataset, a proposed
+change from C=1.0 to C=0.1 scored about 0.9716 macro F1 versus 0.9812
+for the current pipeline, so the candidate was rejected.
+
+This is one development round, not a complete evolutionary search.
+Repeated selection on one holdout can overfit it. A separate untouched
+test set is required for final evaluation. The demo returns its decision
+in memory and does not save a versioned experiment record.
+
+## Bounded Evolution Search
+
+`run_evolution_search` repeats the proposal, evaluation, and selection
+round up to the requested `max_rounds`. An accepted candidate becomes
+the starting pipeline for the next round. Search history records each
+proposal and decision. Later prompts include recent proposals and their
+macro F1 gains.
+
+An identical pipeline proposed again is recorded as `skipped_duplicate`
+without another training evaluation. Run
+`python -m scripts.demo_evolution_search` for a two-round local demo.
+
+This remains a development search on one validation split. Final
+performance requires a separate untouched test set. The search does
+not yet save versioned records or enforce a total search time budget.
+
+## Population Generation and Survivor Selection
+
+`backend/evolution/mutation.py` generates distinct children by changing
+one parent setting: C, numeric scaler, or class weighting. C currently
+uses the development choices 0.01, 0.1, 1.0, 10.0, and 100.0.
+Generation is seeded and does not modify the parent.
+
+`evaluate_population` measures unique pipelines using identical split
+settings and a timeout per pipeline. It ranks successful evaluations
+by macro F1 and records failed evaluations separately.
+
+The worker's diagnostic API returns metrics, a convergence flag, and
+bounded warning details. The convergence flag means no scikit-learn
+ConvergenceWarning was emitted. Population records retain warnings.
+
+`select_survivors` selects up to the requested number of converged
+candidates by macro F1. It raises an error if no candidates qualify.
+Run `python -m scripts.demo_population` to evaluate one parent and
+four offspring, then select two survivors.
+
+These results remain in memory. A population generation loop,
+crossover, persisted lineage, a total search budget, and evaluation
+on an untouched test set remain to be implemented.
+
+## Population Search Loop
+
+`build_next_population` retains selected parents and generates distinct
+mutations from each. `run_population_search` repeats generation,
+evaluation, and survivor selection up to `max_generations`.
+
+Mutation seeds change between generations while evaluation split
+settings stay fixed. An invocation-local cache reuses successful and
+failed evaluations of identical configurations. The cache is not shared
+between datasets or search invocations.
+
+Generation history records new evaluation counts, population results,
+and selected survivors. Run `python -m scripts.demo_population_search`
+for a two-generation development demonstration.
+
+This loop supports mutation offspring and optional LLM proposals.
+Crossover, persistent lineage, a total search budget, and final
+untouched-test evaluation remain future work.
+
+## Hybrid LLM Population Search
+
+An optional LLM client adds one schema-validated proposal per parent
+to each generation's mutation population. Later proposals receive
+recent evaluation scores and convergence flags as feedback.
+
+Proposal failures and duplicates are recorded in generation history.
+Distinct LLM and mutation candidates share the same evaluator,
+evaluation cache, and convergence-based survivor policy.
+
+Run `python -m scripts.demo_hybrid_search` for a one-generation local
+Ollama demonstration. The production LLM has not been selected.
+Search histories currently remain in memory.
+
+## Crossover Offspring
+
+`generate_crossover` combines numeric scaler, C, max_iter, and
+class_weight settings from two valid parent pipelines. It returns up
+to the requested number of distinct children, excluding the parents.
+
+Population generation and search accept `crossover_per_pair`.
+The default is 0; a positive value enables crossover for each parent
+pair. Crossover, mutation, and LLM candidates share duplicate detection,
+evaluation caching, and convergence-based survivor selection.
+
+Identical parents, or parents differing in only one supported setting,
+produce no new crossover children. Crossover does not guarantee better
+performance; children must be evaluated before selection.
+
+## Search Evaluation Budget
+
+`run_population_search` accepts `max_evaluations`, a positive integer
+limiting new candidate evaluations across all generations. The default
+None leaves evaluation count bounded by the generation settings.
+
+Failed evaluations consume budget. Cached results do not consume it
+again. When a population exceeds the remaining budget, candidates are
+evaluated in population order up to the limit.
+
+Results include `total_evaluations` and `stop_reason`, either
+`max_evaluations` or `max_generations`. Selection uses only evaluated,
+converged candidates. If none are eligible, search raises an error.
+
+This limits evaluation count, not total elapsed time or computing cost.
+
+## Shared Search Time Budget
+
+`run_population_search` accepts `search_timeout_seconds`, a positive
+finite number. The default None disables the shared time deadline.
+
+The search passes one deadline to LLM offspring generation and population
+evaluation. New work stops when time expires. Each training worker receives
+the smaller of its normal timeout and the remaining search time. Ollama
+requests similarly use the smaller configured or per-request timeout.
+
+Only started candidate evaluations consume the evaluation budget.
+Results include duration_seconds and stop_reason; search_timeout indicates
+that the time budget expired. An available eligible winner is returned.
+If no eligible result exists before expiry, search raises TimeoutError.
+
+This is a cooperative deadline, not a hard infrastructure limit. HTTP
+timeouts and worker cleanup can cause overrun. Disconnecting an Ollama
+request does not guarantee cancellation of server-side generation.
+LLM adapters used with timed search must support per-request timeouts.
+
+## Persistent Search Records
+
+`build_search_record` wraps a returned search result in the versioned
+`contracts/search-result.v1.schema.json` format. Records contain search
+identity, creation time, input version labels, configuration, generation
+history, survivors, evaluation totals, stop reason, and duration.
+
+Validation checks structure, finite JSON values, UUID and timestamp,
+sequential generations, evaluation totals, converged survivors, and
+consistency of the final winner.
+
+`save_search_record` validates before using `LocalSearchStore`, which
+publishes complete JSON files without overwriting an existing search ID.
+Run `python -m scripts.demo_saved_search` to save and read back a real
+development search under artifacts/searches.
+
+These are snapshots saved after a search returns. Incremental checkpoints,
+recovery, exact offspring lineage, verified input fingerprints, and records
+for searches that raise before returning remain future work.

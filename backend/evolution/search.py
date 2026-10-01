@@ -1,0 +1,224 @@
+from math import isfinite
+from time import perf_counter
+import json
+from copy import deepcopy
+
+import pandas as pd
+
+from backend.ai.interfaces import LLMClient
+from backend.evolution.generation import build_next_population
+from backend.evolution.llm_offspring import generate_llm_offspring
+from backend.evolution.population import evaluate_population
+from backend.evolution.selection import select_survivors
+
+
+def _pipeline_key(pipeline: dict) -> str:
+    return json.dumps(pipeline, sort_keys=True, allow_nan=False)
+
+
+def run_population_search(
+    initial_parents: list[dict],
+    X: pd.DataFrame,
+    y: pd.Series,
+    *,
+    offspring_per_parent: int,
+    survivor_count: int,
+    max_generations: int,
+    numeric_columns: list[str],
+    categorical_columns: list[str],
+    validation_fraction: float,
+    random_seed: int,
+    timeout_seconds: float,
+    llm_client: LLMClient | None = None,
+    objective: str = "Improve validation macro F1",
+    crossover_per_pair: int = 0,
+    max_evaluations: int | None = None,
+    search_timeout_seconds: float | None = None,
+) -> dict:
+    """Run bounded hybrid generations with an evaluation cache."""
+    if (
+        isinstance(crossover_per_pair, bool)
+        or not isinstance(crossover_per_pair, int)
+        or crossover_per_pair < 0
+    ):
+        raise ValueError("crossover_per_pair must be a non-negative integer.")
+    if not initial_parents:
+        raise ValueError("At least one initial parent is required.")
+    if llm_client is not None and (
+        not isinstance(objective, str) or not objective.strip()
+    ):
+        raise ValueError("An objective is required for LLM proposals.")
+    for name, value in (
+        ("offspring_per_parent", offspring_per_parent),
+        ("survivor_count", survivor_count),
+        ("max_generations", max_generations),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive integer.")
+    if (
+        isinstance(random_seed, bool)
+        or not isinstance(random_seed, int)
+        or not 0 <= random_seed < 2**32
+    ):
+        raise ValueError("random_seed must be an integer from 0 to 2**32 - 1.")
+
+    if max_evaluations is not None and (
+        isinstance(max_evaluations, bool)
+        or not isinstance(max_evaluations, int)
+        or max_evaluations < 1
+    ):
+        raise ValueError("max_evaluations must be a positive integer or None.")
+
+    if search_timeout_seconds is not None and (
+        isinstance(search_timeout_seconds, bool)
+        or not isinstance(search_timeout_seconds, (int, float))
+        or not isfinite(search_timeout_seconds)
+        or search_timeout_seconds <= 0
+    ):
+        raise ValueError("search_timeout_seconds must be positive and finite.")
+
+    started = perf_counter()
+    deadline_at = (
+        None if search_timeout_seconds is None
+        else started + search_timeout_seconds
+    )
+    deadline_options = (
+        {} if deadline_at is None else {"deadline_at": deadline_at}
+    )
+    survivors = []
+    total_evaluations = 0
+    stop_reason = "max_generations"
+    parents = deepcopy(initial_parents)
+    measured = {}
+    failed = {}
+    history = []
+
+    for generation in range(1, max_generations + 1):
+        if deadline_at is not None and perf_counter() >= deadline_at:
+            stop_reason = "search_timeout"
+            break
+        population = build_next_population(
+            parents,
+            offspring_per_parent=offspring_per_parent,
+            crossover_per_pair=crossover_per_pair,
+            random_seed=random_seed + generation - 1,
+        )
+        llm_attempts = []
+        if llm_client is not None:
+            previous = [
+                {
+                    "pipeline": entry["pipeline"],
+                    "f1_macro": entry["metrics"]["f1_macro"],
+                    "converged": entry["converged"],
+                }
+                for entry in list(measured.values())[-5:]
+            ]
+            proposal_objective = " ".join((
+                objective,
+                "Recent evaluation results:",
+                json.dumps(previous, sort_keys=True),
+                "Suggest a different valid configuration.",
+            ))
+            proposals = generate_llm_offspring(
+                llm_client, parents, proposal_objective,
+                **deadline_options,
+            )
+            llm_attempts = proposals["attempts"]
+            population = list({
+                _pipeline_key(pipeline): pipeline
+                for pipeline in [*population, *proposals["candidates"]]
+            }.values())
+
+        pending = [
+            pipeline for pipeline in population
+            if _pipeline_key(pipeline) not in measured
+            and _pipeline_key(pipeline) not in failed
+        ]
+
+        if max_evaluations is not None:
+            remaining = max_evaluations - total_evaluations
+            pending = pending[:remaining]
+
+        new_evaluations = 0
+        if pending:
+            report = evaluate_population(
+                pending,
+                X,
+                y,
+                numeric_columns=numeric_columns,
+                categorical_columns=categorical_columns,
+                validation_fraction=validation_fraction,
+                random_seed=random_seed,
+                timeout_seconds=timeout_seconds,
+                **deadline_options,
+            )
+            new_evaluations = report.get(
+                "attempted_evaluations", len(pending)
+            )
+            total_evaluations += new_evaluations
+            for entry in report["ranked"]:
+                measured[_pipeline_key(entry["pipeline"])] = entry
+            for entry in report["failures"]:
+                failed[_pipeline_key(entry["pipeline"])] = entry
+
+        active = {
+            "ranked": [
+                measured[_pipeline_key(pipeline)]
+                for pipeline in population
+                if _pipeline_key(pipeline) in measured
+            ],
+            "failures": [
+                failed[_pipeline_key(pipeline)]
+                for pipeline in population
+                if _pipeline_key(pipeline) in failed
+            ],
+        }
+        active["ranked"].sort(
+            key=lambda entry: entry["metrics"]["f1_macro"],
+            reverse=True,
+        )
+        if (
+            deadline_at is not None
+            and perf_counter() >= deadline_at
+            and not any(
+                entry.get("converged") is True
+                for entry in active["ranked"]
+            )
+        ):
+            stop_reason = "search_timeout"
+            break
+
+        survivors = select_survivors(active, count=survivor_count)
+        history.append({
+            "generation": generation,
+            "parents": deepcopy(parents),
+            "llm_attempts": deepcopy(llm_attempts),
+            "new_evaluations": new_evaluations,
+            "total_evaluations": total_evaluations,
+            "population": deepcopy(active),
+            "survivors": deepcopy(survivors),
+        })
+        parents = [deepcopy(entry["pipeline"]) for entry in survivors]
+        if deadline_at is not None and perf_counter() >= deadline_at:
+            stop_reason = "search_timeout"
+            break
+        if (
+            max_evaluations is not None
+            and total_evaluations >= max_evaluations
+        ):
+            stop_reason = "max_evaluations"
+            break
+
+    if not survivors:
+        raise TimeoutError(
+            "Search time expired before an eligible result was available."
+        )
+
+    return {
+        "best_pipeline": deepcopy(survivors[0]["pipeline"]),
+        "survivors": deepcopy(survivors),
+        "history": history,
+        "total_evaluations": total_evaluations,
+        "stop_reason": stop_reason,
+        "duration_seconds": perf_counter() - started,
+    }

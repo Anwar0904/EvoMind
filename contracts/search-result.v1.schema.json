@@ -1,0 +1,970 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "search_id",
+    "created_at",
+    "dataset_version_id",
+    "evaluation_protocol_id",
+    "configuration",
+    "result"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "search_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "dataset_version_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evaluation_protocol_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "configuration": {
+      "type": "object"
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "best_pipeline",
+        "survivors",
+        "history",
+        "total_evaluations",
+        "stop_reason",
+        "duration_seconds"
+      ],
+      "properties": {
+        "best_pipeline": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "title": "EvoMind Pipeline Specification v1",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema_version",
+            "task_type",
+            "preprocessing",
+            "model"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": "1.0"
+            },
+            "task_type": {
+              "const": "classification"
+            },
+            "preprocessing": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "numeric",
+                "categorical"
+              ],
+              "properties": {
+                "numeric": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "imputer",
+                    "scaler"
+                  ],
+                  "properties": {
+                    "imputer": {
+                      "const": "median"
+                    },
+                    "scaler": {
+                      "enum": [
+                        "standard",
+                        "none"
+                      ]
+                    }
+                  }
+                },
+                "categorical": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "imputer",
+                    "encoder",
+                    "handle_unknown"
+                  ],
+                  "properties": {
+                    "imputer": {
+                      "const": "most_frequent"
+                    },
+                    "encoder": {
+                      "const": "one_hot"
+                    },
+                    "handle_unknown": {
+                      "const": "ignore"
+                    }
+                  }
+                }
+              }
+            },
+            "model": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "hyperparameters"
+              ],
+              "properties": {
+                "name": {
+                  "const": "logistic_regression"
+                },
+                "hyperparameters": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "C",
+                    "max_iter",
+                    "class_weight"
+                  ],
+                  "properties": {
+                    "C": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "max_iter": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "class_weight": {
+                      "enum": [
+                        null,
+                        "balanced"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "survivors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pipeline",
+              "metrics",
+              "converged",
+              "warnings"
+            ],
+            "properties": {
+              "pipeline": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "title": "EvoMind Pipeline Specification v1",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "schema_version",
+                  "task_type",
+                  "preprocessing",
+                  "model"
+                ],
+                "properties": {
+                  "schema_version": {
+                    "const": "1.0"
+                  },
+                  "task_type": {
+                    "const": "classification"
+                  },
+                  "preprocessing": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "numeric",
+                      "categorical"
+                    ],
+                    "properties": {
+                      "numeric": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "imputer",
+                          "scaler"
+                        ],
+                        "properties": {
+                          "imputer": {
+                            "const": "median"
+                          },
+                          "scaler": {
+                            "enum": [
+                              "standard",
+                              "none"
+                            ]
+                          }
+                        }
+                      },
+                      "categorical": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "imputer",
+                          "encoder",
+                          "handle_unknown"
+                        ],
+                        "properties": {
+                          "imputer": {
+                            "const": "most_frequent"
+                          },
+                          "encoder": {
+                            "const": "one_hot"
+                          },
+                          "handle_unknown": {
+                            "const": "ignore"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "model": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "hyperparameters"
+                    ],
+                    "properties": {
+                      "name": {
+                        "const": "logistic_regression"
+                      },
+                      "hyperparameters": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "C",
+                          "max_iter",
+                          "class_weight"
+                        ],
+                        "properties": {
+                          "C": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "max_iter": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "class_weight": {
+                            "enum": [
+                              null,
+                              "balanced"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "metrics": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "accuracy",
+                  "f1_macro"
+                ],
+                "properties": {
+                  "accuracy": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "f1_macro": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                }
+              },
+              "converged": {
+                "type": "boolean"
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "category",
+                    "message"
+                  ],
+                  "properties": {
+                    "category": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "generation",
+              "parents",
+              "llm_attempts",
+              "new_evaluations",
+              "total_evaluations",
+              "population",
+              "survivors"
+            ],
+            "properties": {
+              "generation": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "parents": {
+                "type": "array",
+                "items": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "EvoMind Pipeline Specification v1",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "schema_version",
+                    "task_type",
+                    "preprocessing",
+                    "model"
+                  ],
+                  "properties": {
+                    "schema_version": {
+                      "const": "1.0"
+                    },
+                    "task_type": {
+                      "const": "classification"
+                    },
+                    "preprocessing": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "numeric",
+                        "categorical"
+                      ],
+                      "properties": {
+                        "numeric": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "imputer",
+                            "scaler"
+                          ],
+                          "properties": {
+                            "imputer": {
+                              "const": "median"
+                            },
+                            "scaler": {
+                              "enum": [
+                                "standard",
+                                "none"
+                              ]
+                            }
+                          }
+                        },
+                        "categorical": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "imputer",
+                            "encoder",
+                            "handle_unknown"
+                          ],
+                          "properties": {
+                            "imputer": {
+                              "const": "most_frequent"
+                            },
+                            "encoder": {
+                              "const": "one_hot"
+                            },
+                            "handle_unknown": {
+                              "const": "ignore"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "model": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "name",
+                        "hyperparameters"
+                      ],
+                      "properties": {
+                        "name": {
+                          "const": "logistic_regression"
+                        },
+                        "hyperparameters": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "C",
+                            "max_iter",
+                            "class_weight"
+                          ],
+                          "properties": {
+                            "C": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "max_iter": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "class_weight": {
+                              "enum": [
+                                null,
+                                "balanced"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "minItems": 1
+              },
+              "llm_attempts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "parent_index",
+                    "status"
+                  ],
+                  "properties": {
+                    "parent_index": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "status": {
+                      "enum": [
+                        "proposed",
+                        "skipped_duplicate",
+                        "failed"
+                      ]
+                    }
+                  }
+                }
+              },
+              "new_evaluations": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_evaluations": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "population": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ranked",
+                  "failures"
+                ],
+                "properties": {
+                  "ranked": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "pipeline",
+                        "metrics",
+                        "converged",
+                        "warnings"
+                      ],
+                      "properties": {
+                        "pipeline": {
+                          "$schema": "https://json-schema.org/draft/2020-12/schema",
+                          "title": "EvoMind Pipeline Specification v1",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "schema_version",
+                            "task_type",
+                            "preprocessing",
+                            "model"
+                          ],
+                          "properties": {
+                            "schema_version": {
+                              "const": "1.0"
+                            },
+                            "task_type": {
+                              "const": "classification"
+                            },
+                            "preprocessing": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "numeric",
+                                "categorical"
+                              ],
+                              "properties": {
+                                "numeric": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "imputer",
+                                    "scaler"
+                                  ],
+                                  "properties": {
+                                    "imputer": {
+                                      "const": "median"
+                                    },
+                                    "scaler": {
+                                      "enum": [
+                                        "standard",
+                                        "none"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "categorical": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "imputer",
+                                    "encoder",
+                                    "handle_unknown"
+                                  ],
+                                  "properties": {
+                                    "imputer": {
+                                      "const": "most_frequent"
+                                    },
+                                    "encoder": {
+                                      "const": "one_hot"
+                                    },
+                                    "handle_unknown": {
+                                      "const": "ignore"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "model": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "name",
+                                "hyperparameters"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "const": "logistic_regression"
+                                },
+                                "hyperparameters": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "C",
+                                    "max_iter",
+                                    "class_weight"
+                                  ],
+                                  "properties": {
+                                    "C": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "max_iter": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "class_weight": {
+                                      "enum": [
+                                        null,
+                                        "balanced"
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "metrics": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "accuracy",
+                            "f1_macro"
+                          ],
+                          "properties": {
+                            "accuracy": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "f1_macro": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          }
+                        },
+                        "converged": {
+                          "type": "boolean"
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "category",
+                              "message"
+                            ],
+                            "properties": {
+                              "category": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "failures": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "pipeline",
+                        "error"
+                      ],
+                      "properties": {
+                        "pipeline": {
+                          "$schema": "https://json-schema.org/draft/2020-12/schema",
+                          "title": "EvoMind Pipeline Specification v1",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "schema_version",
+                            "task_type",
+                            "preprocessing",
+                            "model"
+                          ],
+                          "properties": {
+                            "schema_version": {
+                              "const": "1.0"
+                            },
+                            "task_type": {
+                              "const": "classification"
+                            },
+                            "preprocessing": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "numeric",
+                                "categorical"
+                              ],
+                              "properties": {
+                                "numeric": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "imputer",
+                                    "scaler"
+                                  ],
+                                  "properties": {
+                                    "imputer": {
+                                      "const": "median"
+                                    },
+                                    "scaler": {
+                                      "enum": [
+                                        "standard",
+                                        "none"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "categorical": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "imputer",
+                                    "encoder",
+                                    "handle_unknown"
+                                  ],
+                                  "properties": {
+                                    "imputer": {
+                                      "const": "most_frequent"
+                                    },
+                                    "encoder": {
+                                      "const": "one_hot"
+                                    },
+                                    "handle_unknown": {
+                                      "const": "ignore"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "model": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "name",
+                                "hyperparameters"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "const": "logistic_regression"
+                                },
+                                "hyperparameters": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "C",
+                                    "max_iter",
+                                    "class_weight"
+                                  ],
+                                  "properties": {
+                                    "C": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "max_iter": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "class_weight": {
+                                      "enum": [
+                                        null,
+                                        "balanced"
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "survivors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pipeline",
+                    "metrics",
+                    "converged",
+                    "warnings"
+                  ],
+                  "properties": {
+                    "pipeline": {
+                      "$schema": "https://json-schema.org/draft/2020-12/schema",
+                      "title": "EvoMind Pipeline Specification v1",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "schema_version",
+                        "task_type",
+                        "preprocessing",
+                        "model"
+                      ],
+                      "properties": {
+                        "schema_version": {
+                          "const": "1.0"
+                        },
+                        "task_type": {
+                          "const": "classification"
+                        },
+                        "preprocessing": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "numeric",
+                            "categorical"
+                          ],
+                          "properties": {
+                            "numeric": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "imputer",
+                                "scaler"
+                              ],
+                              "properties": {
+                                "imputer": {
+                                  "const": "median"
+                                },
+                                "scaler": {
+                                  "enum": [
+                                    "standard",
+                                    "none"
+                                  ]
+                                }
+                              }
+                            },
+                            "categorical": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "imputer",
+                                "encoder",
+                                "handle_unknown"
+                              ],
+                              "properties": {
+                                "imputer": {
+                                  "const": "most_frequent"
+                                },
+                                "encoder": {
+                                  "const": "one_hot"
+                                },
+                                "handle_unknown": {
+                                  "const": "ignore"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "model": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "name",
+                            "hyperparameters"
+                          ],
+                          "properties": {
+                            "name": {
+                              "const": "logistic_regression"
+                            },
+                            "hyperparameters": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "C",
+                                "max_iter",
+                                "class_weight"
+                              ],
+                              "properties": {
+                                "C": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                },
+                                "max_iter": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "class_weight": {
+                                  "enum": [
+                                    null,
+                                    "balanced"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "metrics": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "accuracy",
+                        "f1_macro"
+                      ],
+                      "properties": {
+                        "accuracy": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "f1_macro": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    },
+                    "converged": {
+                      "type": "boolean"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "category",
+                          "message"
+                        ],
+                        "properties": {
+                          "category": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "minItems": 1
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "total_evaluations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stop_reason": {
+          "enum": [
+            "max_generations",
+            "max_evaluations",
+            "search_timeout"
+          ]
+        },
+        "duration_seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EvoMind Search Result v1"
+}

@@ -1,3 +1,6 @@
+import warnings
+from sklearn.exceptions import ConvergenceWarning
+
 import multiprocessing as mp
 from multiprocessing.connection import Connection
 
@@ -25,20 +28,36 @@ def _evaluate_child(
             validation_fraction=validation_fraction,
             random_seed=random_seed,
         )
-        metrics = evaluate_classification_candidate(
-            specification,
-            split,
-            numeric_columns=numeric_columns,
-            categorical_columns=categorical_columns,
-        )
-        connection.send({"status": "completed", "metrics": metrics})
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always', ConvergenceWarning)
+            metrics = evaluate_classification_candidate(
+                specification,
+                split,
+                numeric_columns=numeric_columns,
+                categorical_columns=categorical_columns,
+            )
+        connection.send({
+            "status": "completed",
+            "metrics": metrics,
+            "converged": not any(
+                issubclass(warning.category, ConvergenceWarning)
+                for warning in caught
+            ),
+            "warnings": [
+                {
+                    "category": warning.category.__name__,
+                    "message": str(warning.message)[:500],
+                }
+                for warning in caught[:3]
+            ],
+        })
     except Exception:
         connection.send({"status": "failed"})
     finally:
         connection.close()
 
 
-def evaluate_with_timeout(
+def evaluate_with_diagnostics(
     specification: dict,
     X: pd.DataFrame,
     y: pd.Series,
@@ -48,7 +67,7 @@ def evaluate_with_timeout(
     validation_fraction: float,
     random_seed: int,
     timeout_seconds: float,
-) -> dict[str, float]:
+) -> dict:
     """Evaluate in a spawned process and stop it at the time limit."""
     if (
         isinstance(timeout_seconds, bool)
@@ -92,7 +111,11 @@ def evaluate_with_timeout(
         message = receiver.recv()
         if message.get("status") != "completed":
             raise RuntimeError("Experiment worker could not complete.")
-        return message["metrics"]
+        return {
+            "metrics": message["metrics"],
+            "converged": message["converged"],
+            "warnings": message.get("warnings", []),
+        }
     finally:
         if process.is_alive():
             process.terminate()
@@ -101,3 +124,28 @@ def evaluate_with_timeout(
         sender.close()
         if process.exitcode is not None:
             process.close()
+
+
+def evaluate_with_timeout(
+    specification: dict,
+    X: pd.DataFrame,
+    y: pd.Series,
+    *,
+    numeric_columns: list[str],
+    categorical_columns: list[str],
+    validation_fraction: float,
+    random_seed: int,
+    timeout_seconds: float,
+) -> dict[str, float]:
+    """Return metrics from the timed worker."""
+    result = evaluate_with_diagnostics(
+        specification,
+        X,
+        y,
+        numeric_columns=numeric_columns,
+        categorical_columns=categorical_columns,
+        validation_fraction=validation_fraction,
+        random_seed=random_seed,
+        timeout_seconds=timeout_seconds,
+    )
+    return result["metrics"]

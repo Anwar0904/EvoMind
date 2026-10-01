@@ -4,6 +4,10 @@ from pathlib import Path
 from sklearn.datasets import load_breast_cancer
 
 from backend.evaluation.final import evaluate_final_classification
+from backend.evaluation.records import (
+    build_final_evaluation_record,
+    save_final_evaluation_record,
+)
 from backend.evaluation.test_partition import reserve_classification_test_set
 from backend.evolution.records import build_search_record, save_search_record
 from backend.evolution.search import run_population_search
@@ -60,6 +64,21 @@ def main():
         categorical_columns=configuration["categorical_columns"],
     )
 
+    final_record = build_final_evaluation_record(
+        final,
+        record,
+        test_protocol_id="reserved-test-20pct-seed42-v1",
+    )
+    final_store = LocalSearchStore(ROOT / "artifacts/final_evaluations")
+    final_path = save_final_evaluation_record(
+        final_record,
+        search_store=LocalSearchStore(ROOT / "artifacts/searches"),
+        final_store=final_store,
+    )
+    loaded = final_store.load(record["search_id"])
+    if loaded != final_record:
+        raise RuntimeError("Final report did not read back correctly.")
+
     print("Search ID:", record["search_id"])
     print("Development rows:", final["development_rows"])
     print("Reserved test rows:", final["test_rows"])
@@ -68,9 +87,10 @@ def main():
     print("Final test metrics:", final["test_metrics"])
     print("Final fit converged:", final["converged"])
     print("Saved search:", path)
+    print("Saved final report:", final_path)
     for warning in final["warnings"]:
         print("Warning:", warning["category"], warning["message"])
-    print("PASS: search used development rows; final scoring used reserved test rows")
+    print("PASS: search and linked final report saved and read back correctly")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,213 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "search_id",
+    "created_at",
+    "source_search_sha256",
+    "dataset_version_id",
+    "test_protocol_id",
+    "selected_pipeline",
+    "report"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "search_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_search_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "dataset_version_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "test_protocol_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "selected_pipeline": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "EvoMind Pipeline Specification v1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "task_type",
+        "preprocessing",
+        "model"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "task_type": {
+          "const": "classification"
+        },
+        "preprocessing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "numeric",
+            "categorical"
+          ],
+          "properties": {
+            "numeric": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "imputer",
+                "scaler"
+              ],
+              "properties": {
+                "imputer": {
+                  "const": "median"
+                },
+                "scaler": {
+                  "enum": [
+                    "standard",
+                    "none"
+                  ]
+                }
+              }
+            },
+            "categorical": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "imputer",
+                "encoder",
+                "handle_unknown"
+              ],
+              "properties": {
+                "imputer": {
+                  "const": "most_frequent"
+                },
+                "encoder": {
+                  "const": "one_hot"
+                },
+                "handle_unknown": {
+                  "const": "ignore"
+                }
+              }
+            }
+          }
+        },
+        "model": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "hyperparameters"
+          ],
+          "properties": {
+            "name": {
+              "const": "logistic_regression"
+            },
+            "hyperparameters": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "C",
+                "max_iter",
+                "class_weight"
+              ],
+              "properties": {
+                "C": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "max_iter": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "class_weight": {
+                  "enum": [
+                    null,
+                    "balanced"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "test_metrics",
+        "development_rows",
+        "test_rows",
+        "converged",
+        "warnings"
+      ],
+      "properties": {
+        "test_metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "accuracy",
+            "f1_macro"
+          ],
+          "properties": {
+            "accuracy": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "f1_macro": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "development_rows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "test_rows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "converged": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "category",
+              "message"
+            ],
+            "properties": {
+              "category": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EvoMind Final Evaluation v1"
+}

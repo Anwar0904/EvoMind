@@ -590,5 +590,20 @@ and temporal datasets need dedicated protocols. Previous use of the demo
 dataset means its scores are development checks, not a fresh benchmark.
 
 Final scoring currently runs locally without the search worker's timeout.
-The final report is returned in memory; persisted final reports and trained
-model export remain future work.
+Final reports can be saved using the linked-record helpers described below.
+Trained model export remains future work.
+
+## Linked Final Evaluation Records
+
+`build_final_evaluation_record` creates a versioned report containing
+test metrics, row counts, convergence diagnostics, the selected pipeline,
+and a link to its source search.
+
+Validation checks the search ID, dataset label, selected pipeline, and
+SHA-256 of the canonical source search record.
+`save_final_evaluation_record` verifies against the persisted search before
+publishing one immutable final report per search ID in the chosen store.
+
+The final-evaluation demo saves reports under artifacts/final_evaluations
+and verifies read-back. Source-record hashes do not fingerprint datasets
+or prove that test data was never used in prior decisions.

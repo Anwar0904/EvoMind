@@ -785,3 +785,16 @@ This check does not verify source-code compatibility, native-library builds,
 thread settings, or hardware equivalence. Matching recorded details does
 not guarantee identical numerical results. Use the same implementation
 when resuming. LLM search resume remains unsupported.
+
+## Dataset Quality Analysis
+
+`backend.data.quality.checks.analyze_quality` reports missing counts and
+percentages for each column, duplicate rows beyond the first occurrence,
+columns with one observed value, and entirely missing columns.
+
+Inputs must be nonempty DataFrames with unique, nonempty string column
+names. Analysis does not remove rows, impute values, or change the input.
+
+Use development or training data when these findings guide pipeline
+decisions. Reserved test data must remain outside search decisions.
+Duplicate counts alone do not establish whether rows are independent.

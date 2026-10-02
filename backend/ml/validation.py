@@ -41,13 +41,52 @@ def _nonfinite_errors(value: object, path: str = "$") -> list[dict[str, str]]:
     return errors
 
 
+
+def _specific_errors(error):
+    """Expand model-choice errors using the matching model branch."""
+    if error.validator != "oneOf" or not error.context:
+        yield error
+        return
+
+    branches = error.validator_value
+    instance = error.instance
+    matching = []
+    if isinstance(instance, dict):
+        matching = [
+            index
+            for index, branch in enumerate(branches)
+            if branch.get("properties", {}).get("name", {}).get("const")
+            == instance.get("name")
+            and "name" in instance
+        ]
+
+    contexts = error.context
+    if len(matching) == 1:
+        contexts = [
+            child for child in contexts
+            if child.schema_path and child.schema_path[0] == matching[0]
+        ]
+
+    if not contexts:
+        yield error
+        return
+
+    for child in contexts:
+        yield from _specific_errors(child)
+
+
 def validate_pipeline(payload: object) -> list[dict[str, str]]:
     """Return validation errors; an empty list means configuration-valid."""
     errors = _nonfinite_errors(payload)
     if errors:
         return errors
 
-    for error in _get_pipeline_validator().iter_errors(payload):
+    detailed_errors = (
+        detail
+        for error in _get_pipeline_validator().iter_errors(payload)
+        for detail in _specific_errors(error)
+    )
+    for error in detailed_errors:
         path = "$"
         for part in error.absolute_path:
             path += f"[{part}]" if isinstance(part, int) else f".{part}"

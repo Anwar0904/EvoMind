@@ -147,42 +147,110 @@
                       }
                     },
                     "model": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "name",
-                        "hyperparameters"
-                      ],
-                      "properties": {
-                        "name": {
-                          "const": "logistic_regression"
-                        },
-                        "hyperparameters": {
+                      "oneOf": [
+                        {
                           "type": "object",
                           "additionalProperties": false,
                           "required": [
-                            "C",
-                            "max_iter",
-                            "class_weight"
+                            "name",
+                            "hyperparameters"
                           ],
                           "properties": {
-                            "C": {
-                              "type": "number",
-                              "exclusiveMinimum": 0
+                            "name": {
+                              "const": "logistic_regression"
                             },
-                            "max_iter": {
-                              "type": "integer",
-                              "minimum": 1
+                            "hyperparameters": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "C",
+                                "max_iter",
+                                "class_weight"
+                              ],
+                              "properties": {
+                                "C": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                },
+                                "max_iter": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "class_weight": {
+                                  "enum": [
+                                    null,
+                                    "balanced"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "name",
+                            "hyperparameters"
+                          ],
+                          "properties": {
+                            "name": {
+                              "const": "random_forest"
                             },
-                            "class_weight": {
-                              "enum": [
-                                null,
-                                "balanced"
-                              ]
+                            "hyperparameters": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "n_estimators",
+                                "max_depth",
+                                "min_samples_leaf",
+                                "max_features",
+                                "class_weight",
+                                "random_state"
+                              ],
+                              "properties": {
+                                "n_estimators": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1000
+                                },
+                                "max_depth": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1,
+                                  "maximum": 64
+                                },
+                                "min_samples_leaf": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1000
+                                },
+                                "max_features": {
+                                  "enum": [
+                                    "sqrt",
+                                    "log2",
+                                    null
+                                  ]
+                                },
+                                "class_weight": {
+                                  "enum": [
+                                    null,
+                                    "balanced",
+                                    "balanced_subsample"
+                                  ]
+                                },
+                                "random_state": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 4294967295
+                                }
+                              }
                             }
                           }
                         }
-                      }
+                      ]
                     }
                   }
                 },
@@ -307,42 +375,110 @@
                               }
                             },
                             "model": {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "required": [
-                                "name",
-                                "hyperparameters"
-                              ],
-                              "properties": {
-                                "name": {
-                                  "const": "logistic_regression"
-                                },
-                                "hyperparameters": {
+                              "oneOf": [
+                                {
                                   "type": "object",
                                   "additionalProperties": false,
                                   "required": [
-                                    "C",
-                                    "max_iter",
-                                    "class_weight"
+                                    "name",
+                                    "hyperparameters"
                                   ],
                                   "properties": {
-                                    "C": {
-                                      "type": "number",
-                                      "exclusiveMinimum": 0
+                                    "name": {
+                                      "const": "logistic_regression"
                                     },
-                                    "max_iter": {
-                                      "type": "integer",
-                                      "minimum": 1
+                                    "hyperparameters": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "C",
+                                        "max_iter",
+                                        "class_weight"
+                                      ],
+                                      "properties": {
+                                        "C": {
+                                          "type": "number",
+                                          "exclusiveMinimum": 0
+                                        },
+                                        "max_iter": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        },
+                                        "class_weight": {
+                                          "enum": [
+                                            null,
+                                            "balanced"
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "name",
+                                    "hyperparameters"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "const": "random_forest"
                                     },
-                                    "class_weight": {
-                                      "enum": [
-                                        null,
-                                        "balanced"
-                                      ]
+                                    "hyperparameters": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "n_estimators",
+                                        "max_depth",
+                                        "min_samples_leaf",
+                                        "max_features",
+                                        "class_weight",
+                                        "random_state"
+                                      ],
+                                      "properties": {
+                                        "n_estimators": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 1000
+                                        },
+                                        "max_depth": {
+                                          "type": [
+                                            "integer",
+                                            "null"
+                                          ],
+                                          "minimum": 1,
+                                          "maximum": 64
+                                        },
+                                        "min_samples_leaf": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 1000
+                                        },
+                                        "max_features": {
+                                          "enum": [
+                                            "sqrt",
+                                            "log2",
+                                            null
+                                          ]
+                                        },
+                                        "class_weight": {
+                                          "enum": [
+                                            null,
+                                            "balanced",
+                                            "balanced_subsample"
+                                          ]
+                                        },
+                                        "random_state": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 4294967295
+                                        }
+                                      }
                                     }
                                   }
                                 }
-                              }
+                              ]
                             }
                           }
                         },
@@ -470,42 +606,110 @@
                               }
                             },
                             "model": {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "required": [
-                                "name",
-                                "hyperparameters"
-                              ],
-                              "properties": {
-                                "name": {
-                                  "const": "logistic_regression"
-                                },
-                                "hyperparameters": {
+                              "oneOf": [
+                                {
                                   "type": "object",
                                   "additionalProperties": false,
                                   "required": [
-                                    "C",
-                                    "max_iter",
-                                    "class_weight"
+                                    "name",
+                                    "hyperparameters"
                                   ],
                                   "properties": {
-                                    "C": {
-                                      "type": "number",
-                                      "exclusiveMinimum": 0
+                                    "name": {
+                                      "const": "logistic_regression"
                                     },
-                                    "max_iter": {
-                                      "type": "integer",
-                                      "minimum": 1
+                                    "hyperparameters": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "C",
+                                        "max_iter",
+                                        "class_weight"
+                                      ],
+                                      "properties": {
+                                        "C": {
+                                          "type": "number",
+                                          "exclusiveMinimum": 0
+                                        },
+                                        "max_iter": {
+                                          "type": "integer",
+                                          "minimum": 1
+                                        },
+                                        "class_weight": {
+                                          "enum": [
+                                            null,
+                                            "balanced"
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "name",
+                                    "hyperparameters"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "const": "random_forest"
                                     },
-                                    "class_weight": {
-                                      "enum": [
-                                        null,
-                                        "balanced"
-                                      ]
+                                    "hyperparameters": {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "n_estimators",
+                                        "max_depth",
+                                        "min_samples_leaf",
+                                        "max_features",
+                                        "class_weight",
+                                        "random_state"
+                                      ],
+                                      "properties": {
+                                        "n_estimators": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 1000
+                                        },
+                                        "max_depth": {
+                                          "type": [
+                                            "integer",
+                                            "null"
+                                          ],
+                                          "minimum": 1,
+                                          "maximum": 64
+                                        },
+                                        "min_samples_leaf": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 1000
+                                        },
+                                        "max_features": {
+                                          "enum": [
+                                            "sqrt",
+                                            "log2",
+                                            null
+                                          ]
+                                        },
+                                        "class_weight": {
+                                          "enum": [
+                                            null,
+                                            "balanced",
+                                            "balanced_subsample"
+                                          ]
+                                        },
+                                        "random_state": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 4294967295
+                                        }
+                                      }
                                     }
                                   }
                                 }
-                              }
+                              ]
                             }
                           }
                         },
@@ -597,42 +801,110 @@
                           }
                         },
                         "model": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "required": [
-                            "name",
-                            "hyperparameters"
-                          ],
-                          "properties": {
-                            "name": {
-                              "const": "logistic_regression"
-                            },
-                            "hyperparameters": {
+                          "oneOf": [
+                            {
                               "type": "object",
                               "additionalProperties": false,
                               "required": [
-                                "C",
-                                "max_iter",
-                                "class_weight"
+                                "name",
+                                "hyperparameters"
                               ],
                               "properties": {
-                                "C": {
-                                  "type": "number",
-                                  "exclusiveMinimum": 0
+                                "name": {
+                                  "const": "logistic_regression"
                                 },
-                                "max_iter": {
-                                  "type": "integer",
-                                  "minimum": 1
+                                "hyperparameters": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "C",
+                                    "max_iter",
+                                    "class_weight"
+                                  ],
+                                  "properties": {
+                                    "C": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "max_iter": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "class_weight": {
+                                      "enum": [
+                                        null,
+                                        "balanced"
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "name",
+                                "hyperparameters"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "const": "random_forest"
                                 },
-                                "class_weight": {
-                                  "enum": [
-                                    null,
-                                    "balanced"
-                                  ]
+                                "hyperparameters": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "n_estimators",
+                                    "max_depth",
+                                    "min_samples_leaf",
+                                    "max_features",
+                                    "class_weight",
+                                    "random_state"
+                                  ],
+                                  "properties": {
+                                    "n_estimators": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 1000
+                                    },
+                                    "max_depth": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "minimum": 1,
+                                      "maximum": 64
+                                    },
+                                    "min_samples_leaf": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 1000
+                                    },
+                                    "max_features": {
+                                      "enum": [
+                                        "sqrt",
+                                        "log2",
+                                        null
+                                      ]
+                                    },
+                                    "class_weight": {
+                                      "enum": [
+                                        null,
+                                        "balanced",
+                                        "balanced_subsample"
+                                      ]
+                                    },
+                                    "random_state": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 4294967295
+                                    }
+                                  }
                                 }
                               }
                             }
-                          }
+                          ]
                         }
                       }
                     },
@@ -760,42 +1032,110 @@
                       }
                     },
                     "model": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "name",
-                        "hyperparameters"
-                      ],
-                      "properties": {
-                        "name": {
-                          "const": "logistic_regression"
-                        },
-                        "hyperparameters": {
+                      "oneOf": [
+                        {
                           "type": "object",
                           "additionalProperties": false,
                           "required": [
-                            "C",
-                            "max_iter",
-                            "class_weight"
+                            "name",
+                            "hyperparameters"
                           ],
                           "properties": {
-                            "C": {
-                              "type": "number",
-                              "exclusiveMinimum": 0
+                            "name": {
+                              "const": "logistic_regression"
                             },
-                            "max_iter": {
-                              "type": "integer",
-                              "minimum": 1
+                            "hyperparameters": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "C",
+                                "max_iter",
+                                "class_weight"
+                              ],
+                              "properties": {
+                                "C": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                },
+                                "max_iter": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "class_weight": {
+                                  "enum": [
+                                    null,
+                                    "balanced"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "name",
+                            "hyperparameters"
+                          ],
+                          "properties": {
+                            "name": {
+                              "const": "random_forest"
                             },
-                            "class_weight": {
-                              "enum": [
-                                null,
-                                "balanced"
-                              ]
+                            "hyperparameters": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "n_estimators",
+                                "max_depth",
+                                "min_samples_leaf",
+                                "max_features",
+                                "class_weight",
+                                "random_state"
+                              ],
+                              "properties": {
+                                "n_estimators": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1000
+                                },
+                                "max_depth": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 1,
+                                  "maximum": 64
+                                },
+                                "min_samples_leaf": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 1000
+                                },
+                                "max_features": {
+                                  "enum": [
+                                    "sqrt",
+                                    "log2",
+                                    null
+                                  ]
+                                },
+                                "class_weight": {
+                                  "enum": [
+                                    null,
+                                    "balanced",
+                                    "balanced_subsample"
+                                  ]
+                                },
+                                "random_state": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 4294967295
+                                }
+                              }
                             }
                           }
                         }
-                      }
+                      ]
                     }
                   }
                 }
@@ -884,42 +1224,110 @@
                     }
                   },
                   "model": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "name",
-                      "hyperparameters"
-                    ],
-                    "properties": {
-                      "name": {
-                        "const": "logistic_regression"
-                      },
-                      "hyperparameters": {
+                    "oneOf": [
+                      {
                         "type": "object",
                         "additionalProperties": false,
                         "required": [
-                          "C",
-                          "max_iter",
-                          "class_weight"
+                          "name",
+                          "hyperparameters"
                         ],
                         "properties": {
-                          "C": {
-                            "type": "number",
-                            "exclusiveMinimum": 0
+                          "name": {
+                            "const": "logistic_regression"
                           },
-                          "max_iter": {
-                            "type": "integer",
-                            "minimum": 1
+                          "hyperparameters": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "C",
+                              "max_iter",
+                              "class_weight"
+                            ],
+                            "properties": {
+                              "C": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "max_iter": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "class_weight": {
+                                "enum": [
+                                  null,
+                                  "balanced"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "hyperparameters"
+                        ],
+                        "properties": {
+                          "name": {
+                            "const": "random_forest"
                           },
-                          "class_weight": {
-                            "enum": [
-                              null,
-                              "balanced"
-                            ]
+                          "hyperparameters": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "n_estimators",
+                              "max_depth",
+                              "min_samples_leaf",
+                              "max_features",
+                              "class_weight",
+                              "random_state"
+                            ],
+                            "properties": {
+                              "n_estimators": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "max_depth": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1,
+                                "maximum": 64
+                              },
+                              "min_samples_leaf": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "max_features": {
+                                "enum": [
+                                  "sqrt",
+                                  "log2",
+                                  null
+                                ]
+                              },
+                              "class_weight": {
+                                "enum": [
+                                  null,
+                                  "balanced",
+                                  "balanced_subsample"
+                                ]
+                              },
+                              "random_state": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 4294967295
+                              }
+                            }
                           }
                         }
                       }
-                    }
+                    ]
                   }
                 }
               },
@@ -1047,42 +1455,110 @@
                     }
                   },
                   "model": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "name",
-                      "hyperparameters"
-                    ],
-                    "properties": {
-                      "name": {
-                        "const": "logistic_regression"
-                      },
-                      "hyperparameters": {
+                    "oneOf": [
+                      {
                         "type": "object",
                         "additionalProperties": false,
                         "required": [
-                          "C",
-                          "max_iter",
-                          "class_weight"
+                          "name",
+                          "hyperparameters"
                         ],
                         "properties": {
-                          "C": {
-                            "type": "number",
-                            "exclusiveMinimum": 0
+                          "name": {
+                            "const": "logistic_regression"
                           },
-                          "max_iter": {
-                            "type": "integer",
-                            "minimum": 1
+                          "hyperparameters": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "C",
+                              "max_iter",
+                              "class_weight"
+                            ],
+                            "properties": {
+                              "C": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "max_iter": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "class_weight": {
+                                "enum": [
+                                  null,
+                                  "balanced"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "hyperparameters"
+                        ],
+                        "properties": {
+                          "name": {
+                            "const": "random_forest"
                           },
-                          "class_weight": {
-                            "enum": [
-                              null,
-                              "balanced"
-                            ]
+                          "hyperparameters": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "n_estimators",
+                              "max_depth",
+                              "min_samples_leaf",
+                              "max_features",
+                              "class_weight",
+                              "random_state"
+                            ],
+                            "properties": {
+                              "n_estimators": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "max_depth": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1,
+                                "maximum": 64
+                              },
+                              "min_samples_leaf": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "max_features": {
+                                "enum": [
+                                  "sqrt",
+                                  "log2",
+                                  null
+                                ]
+                              },
+                              "class_weight": {
+                                "enum": [
+                                  null,
+                                  "balanced",
+                                  "balanced_subsample"
+                                ]
+                              },
+                              "random_state": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 4294967295
+                              }
+                            }
                           }
                         }
                       }
-                    }
+                    ]
                   }
                 }
               },
@@ -1172,42 +1648,110 @@
                     }
                   },
                   "model": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "name",
-                      "hyperparameters"
-                    ],
-                    "properties": {
-                      "name": {
-                        "const": "logistic_regression"
-                      },
-                      "hyperparameters": {
+                    "oneOf": [
+                      {
                         "type": "object",
                         "additionalProperties": false,
                         "required": [
-                          "C",
-                          "max_iter",
-                          "class_weight"
+                          "name",
+                          "hyperparameters"
                         ],
                         "properties": {
-                          "C": {
-                            "type": "number",
-                            "exclusiveMinimum": 0
+                          "name": {
+                            "const": "logistic_regression"
                           },
-                          "max_iter": {
-                            "type": "integer",
-                            "minimum": 1
+                          "hyperparameters": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "C",
+                              "max_iter",
+                              "class_weight"
+                            ],
+                            "properties": {
+                              "C": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "max_iter": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "class_weight": {
+                                "enum": [
+                                  null,
+                                  "balanced"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "hyperparameters"
+                        ],
+                        "properties": {
+                          "name": {
+                            "const": "random_forest"
                           },
-                          "class_weight": {
-                            "enum": [
-                              null,
-                              "balanced"
-                            ]
+                          "hyperparameters": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "n_estimators",
+                              "max_depth",
+                              "min_samples_leaf",
+                              "max_features",
+                              "class_weight",
+                              "random_state"
+                            ],
+                            "properties": {
+                              "n_estimators": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "max_depth": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1,
+                                "maximum": 64
+                              },
+                              "min_samples_leaf": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "max_features": {
+                                "enum": [
+                                  "sqrt",
+                                  "log2",
+                                  null
+                                ]
+                              },
+                              "class_weight": {
+                                "enum": [
+                                  null,
+                                  "balanced",
+                                  "balanced_subsample"
+                                ]
+                              },
+                              "random_state": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 4294967295
+                              }
+                            }
                           }
                         }
                       }
-                    }
+                    ]
                   }
                 }
               },
@@ -1328,42 +1872,110 @@
                 }
               },
               "model": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "name",
-                  "hyperparameters"
-                ],
-                "properties": {
-                  "name": {
-                    "const": "logistic_regression"
-                  },
-                  "hyperparameters": {
+                "oneOf": [
+                  {
                     "type": "object",
                     "additionalProperties": false,
                     "required": [
-                      "C",
-                      "max_iter",
-                      "class_weight"
+                      "name",
+                      "hyperparameters"
                     ],
                     "properties": {
-                      "C": {
-                        "type": "number",
-                        "exclusiveMinimum": 0
+                      "name": {
+                        "const": "logistic_regression"
                       },
-                      "max_iter": {
-                        "type": "integer",
-                        "minimum": 1
+                      "hyperparameters": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "C",
+                          "max_iter",
+                          "class_weight"
+                        ],
+                        "properties": {
+                          "C": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "max_iter": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "class_weight": {
+                            "enum": [
+                              null,
+                              "balanced"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "hyperparameters"
+                    ],
+                    "properties": {
+                      "name": {
+                        "const": "random_forest"
                       },
-                      "class_weight": {
-                        "enum": [
-                          null,
-                          "balanced"
-                        ]
+                      "hyperparameters": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "n_estimators",
+                          "max_depth",
+                          "min_samples_leaf",
+                          "max_features",
+                          "class_weight",
+                          "random_state"
+                        ],
+                        "properties": {
+                          "n_estimators": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000
+                          },
+                          "max_depth": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1,
+                            "maximum": 64
+                          },
+                          "min_samples_leaf": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000
+                          },
+                          "max_features": {
+                            "enum": [
+                              "sqrt",
+                              "log2",
+                              null
+                            ]
+                          },
+                          "class_weight": {
+                            "enum": [
+                              null,
+                              "balanced",
+                              "balanced_subsample"
+                            ]
+                          },
+                          "random_state": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 4294967295
+                          }
+                        }
                       }
                     }
                   }
-                }
+                ]
               }
             }
           },

@@ -785,3 +785,63 @@ This check does not verify source-code compatibility, native-library builds,
 thread settings, or hardware equivalence. Matching recorded details does
 not guarantee identical numerical results. Use the same implementation
 when resuming. LLM search resume remains unsupported.
+
+## Dataset Quality Analysis
+
+`backend.data.quality.checks.analyze_quality` reports missing counts and
+percentages for each column, duplicate rows beyond the first occurrence,
+columns with one observed value, and entirely missing columns.
+
+Inputs must be nonempty DataFrames with unique, nonempty string column
+names. Analysis does not remove rows, impute values, or change the input.
+
+Use development or training data when these findings guide pipeline
+decisions. Reserved test data must remain outside search decisions.
+Duplicate counts alone do not establish whether rows are independent.
+
+## Development Dataset Profiling
+
+`profile_dataset(X)` combines column-type detection, quality checks,
+observed counts, and unique observed counts into a JSON-compatible report.
+
+`analyze_class_distribution(X, y)` validates classification inputs and
+reports class counts, percentages, and largest-to-smallest class ratio.
+Unused categorical target levels are excluded.
+
+`profile_classification_dataset(X, y)` combines both reports. The target
+must remain separate from features, with matching row indexes.
+
+Schema detection recognizes real numbers stored in object columns,
+boolean values, text categories, and datetime dtypes. Mixed values,
+complex numbers, timedeltas, and unsupported objects are reported under
+`unsupported_columns`. Detection does not convert values.
+
+These are profiling components for the Data Scientist Agent. They do not
+yet implement autonomous feature selection or agent reasoning. Numeric
+detection does not guarantee finite values or training compatibility.
+Nested objects can be identified by schema detection, but are not
+supported by the combined quality/profile workflow.
+
+Use development data for analysis that influences pipeline decisions.
+Reserved test data must remain outside those decisions. Class balance
+alone does not establish split feasibility or justify a particular model.
+
+## Classification Feature Recommendations
+
+`recommend_classification_features(X)` recommends numeric and text
+features from development data. Each candidate is checked using
+`validate_feature_columns`. Input values are never converted or modified.
+
+The report preserves column order within each feature group and explains
+every exclusion. Constant observed values, all-missing features, invalid
+numeric values, unsupported objects, boolean columns requiring conversion,
+and datetime columns requiring feature engineering are excluded.
+
+`ready_for_feature_validation` means the proposed feature selection passes
+the existing feature validator. It does not certify target validity,
+split feasibility, leakage safety, or overall readiness for training.
+If no usable features remain, the report includes validation errors.
+
+These recommendations remain separate from pipeline execution. Review
+them before using them to configure a search. Reserved test data must not
+guide feature recommendations.

@@ -41,6 +41,9 @@ def profile_classification_dataset(
     target = analyze_class_distribution(X, y)
     report = profile_feature_distributions(X)
     report["target"] = target
+    from backend.data.quality.risks import analyze_classification_risks
+
+    report["risks"] = analyze_classification_risks(X, y)
     return report
 
 

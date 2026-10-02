@@ -886,3 +886,30 @@ Reports do not modify data or automatically exclude high-cardinality
 features. Observed cardinality helps assess potential encoding size, but
 does not establish leakage or the usefulness of a feature. Use development
 data when these summaries influence pipeline decisions.
+
+## Dataset Risk Reporting
+
+`analyze_classification_risks(X, y)` reports development-data review
+signals with column references, evidence, and explanatory messages.
+Classification profiles include these findings under `risks`.
+
+Current checks cover:
+- Features equal to the target on every development row.
+- Text columns where every observed value is unique.
+- Repeated feature rows, regardless of target values.
+- Classes with fewer than two rows.
+- Datetime columns requiring split-protocol review.
+
+Findings do not automatically remove columns, modify rows, or change the
+evaluation protocol. Equality with the target warrants provenance review;
+it does not establish how the feature was created. Unique text values do
+not prove identifier status, and datetime columns do not prove temporal
+dependence.
+
+`review_required` indicates that these checks produced findings.
+`leakage_assessment` remains `not_certified`, including when no findings
+exist. Transformed target leakage, feature availability at prediction
+time, group dependence, and other leakage mechanisms require further
+checks and domain context.
+
+Use development inputs only when risk findings guide pipeline decisions.

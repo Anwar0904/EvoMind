@@ -798,3 +798,30 @@ names. Analysis does not remove rows, impute values, or change the input.
 Use development or training data when these findings guide pipeline
 decisions. Reserved test data must remain outside search decisions.
 Duplicate counts alone do not establish whether rows are independent.
+
+## Development Dataset Profiling
+
+`profile_dataset(X)` combines column-type detection, quality checks,
+observed counts, and unique observed counts into a JSON-compatible report.
+
+`analyze_class_distribution(X, y)` validates classification inputs and
+reports class counts, percentages, and largest-to-smallest class ratio.
+Unused categorical target levels are excluded.
+
+`profile_classification_dataset(X, y)` combines both reports. The target
+must remain separate from features, with matching row indexes.
+
+Schema detection recognizes real numbers stored in object columns,
+boolean values, text categories, and datetime dtypes. Mixed values,
+complex numbers, timedeltas, and unsupported objects are reported under
+`unsupported_columns`. Detection does not convert values.
+
+These are profiling components for the Data Scientist Agent. They do not
+yet implement autonomous feature selection or agent reasoning. Numeric
+detection does not guarantee finite values or training compatibility.
+Nested objects can be identified by schema detection, but are not
+supported by the combined quality/profile workflow.
+
+Use development data for analysis that influences pipeline decisions.
+Reserved test data must remain outside those decisions. Class balance
+alone does not establish split feasibility or justify a particular model.

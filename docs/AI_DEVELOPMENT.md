@@ -913,3 +913,32 @@ time, group dependence, and other leakage mechanisms require further
 checks and domain context.
 
 Use development inputs only when risk findings guide pipeline decisions.
+
+## Data Scientist Deterministic Assessment
+
+`assess_classification_dataset(X, y, validation_fraction=..., random_seed=...)`
+combines development-data profiles, feature recommendations, risk findings,
+and an actual stratified holdout feasibility check. Recommended features
+are also validated on the resulting training partition. No model is fitted.
+
+Decision states:
+- blocked: target-copy concerns, invalid feature selection, failed split,
+  or invalid training-partition features require resolution.
+- review_required: technical checks pass, but risk findings require review.
+- eligible_for_search: implemented technical checks pass without findings.
+
+Invalid configuration is rejected before profiling. Invalid classification
+inputs raise an error rather than producing an assessment.
+
+Every returned report passes the assessment JSON contract and internal
+consistency checks for decisions, feature partitions, risk metadata, and
+split counts. Validation does not authenticate the source dataset or fully
+validate every nested statistical field.
+
+Leakage remains not_certified in every state. Eligibility does not prove
+absence of leakage or guarantee model performance. Excluded features and
+risk findings remain visible; the assessment does not execute a search.
+
+This is the deterministic assessment layer for the Data Scientist Agent.
+LLM reasoning, orchestration, and downstream decision enforcement remain
+separate implementation steps.

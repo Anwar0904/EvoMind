@@ -39,6 +39,37 @@ def profile_classification_dataset(
     from backend.data.profiling.target import analyze_class_distribution
 
     target = analyze_class_distribution(X, y)
-    report = profile_dataset(X)
+    report = profile_numeric_dataset(X)
     report["target"] = target
+    return report
+
+
+def profile_numeric_dataset(X: pd.DataFrame) -> dict:
+    """Extend the feature profile with numeric statistics and exclusions."""
+    from backend.data.profiling.numeric import analyze_numeric_distributions
+
+    report = profile_dataset(X)
+    columns = []
+    skipped = []
+
+    for name in report["schema"]["numeric_columns"]:
+        try:
+            numeric = analyze_numeric_distributions(
+                X, numeric_columns=[name]
+            )
+        except ValueError as exc:
+            skipped.append({
+                "name": name,
+                "reason": str(exc),
+            })
+        else:
+            columns.extend(numeric["columns"])
+
+    report["numeric_distribution"] = {
+        "outlier_method": "iqr",
+        "iqr_multiplier": 1.5,
+        "standard_deviation_ddof": 0,
+        "columns": columns,
+        "skipped_columns": skipped,
+    }
     return report

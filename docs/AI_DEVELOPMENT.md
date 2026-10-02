@@ -845,3 +845,22 @@ If no usable features remain, the report includes validation errors.
 These recommendations remain separate from pipeline execution. Review
 them before using them to configure a search. Reserved test data must not
 guide feature recommendations.
+
+## Numeric Distributions and Outlier Reporting
+
+`analyze_numeric_distributions(X, numeric_columns=...)` reports observed
+and missing counts, minimum, maximum, mean, median, population standard
+deviation (ddof=0), quartiles, and interquartile range.
+
+Outliers are observed values strictly below Q1 - 1.5 * IQR or above
+Q3 + 1.5 * IQR. Values exactly on either boundary are not flagged.
+Outlier percentages use observed values as the denominator.
+
+`profile_numeric_dataset(X)` extends the basic feature profile with
+numeric distributions. Invalid, all-missing, or numerically overflowing
+columns receive skip reasons while valid summaries remain available.
+Classification profiling now includes this numeric report.
+
+Reports preserve input values and rows. Outlier flags do not prove errors
+and do not automatically trigger removal, clipping, or transformation.
+Use development data only when these reports guide pipeline decisions.

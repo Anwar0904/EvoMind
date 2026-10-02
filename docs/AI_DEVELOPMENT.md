@@ -825,3 +825,23 @@ supported by the combined quality/profile workflow.
 Use development data for analysis that influences pipeline decisions.
 Reserved test data must remain outside those decisions. Class balance
 alone does not establish split feasibility or justify a particular model.
+
+## Classification Feature Recommendations
+
+`recommend_classification_features(X)` recommends numeric and text
+features from development data. Each candidate is checked using
+`validate_feature_columns`. Input values are never converted or modified.
+
+The report preserves column order within each feature group and explains
+every exclusion. Constant observed values, all-missing features, invalid
+numeric values, unsupported objects, boolean columns requiring conversion,
+and datetime columns requiring feature engineering are excluded.
+
+`ready_for_feature_validation` means the proposed feature selection passes
+the existing feature validator. It does not certify target validity,
+split feasibility, leakage safety, or overall readiness for training.
+If no usable features remain, the report includes validation errors.
+
+These recommendations remain separate from pipeline execution. Review
+them before using them to configure a search. Reserved test data must not
+guide feature recommendations.

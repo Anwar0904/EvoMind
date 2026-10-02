@@ -1,0 +1,301 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "assessment_mode",
+    "status",
+    "technical_checks_passed",
+    "profile",
+    "feature_recommendations",
+    "split_check",
+    "blockers",
+    "leakage_assessment"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "assessment_mode": {
+      "const": "deterministic"
+    },
+    "status": {
+      "enum": [
+        "blocked",
+        "review_required",
+        "eligible_for_search"
+      ]
+    },
+    "technical_checks_passed": {
+      "type": "boolean"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "row_count",
+        "column_count",
+        "schema",
+        "quality",
+        "columns",
+        "target",
+        "numeric_distribution",
+        "categorical_distribution",
+        "risks"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "row_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "schema": {
+          "type": "object"
+        },
+        "quality": {
+          "type": "object"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "target": {
+          "type": "object"
+        },
+        "numeric_distribution": {
+          "type": "object"
+        },
+        "categorical_distribution": {
+          "type": "object"
+        },
+        "risks": {
+          "type": "object"
+        }
+      }
+    },
+    "feature_recommendations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "numeric_columns",
+        "categorical_columns",
+        "excluded_columns",
+        "ready_for_feature_validation",
+        "validation_errors"
+      ],
+      "properties": {
+        "numeric_columns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "categorical_columns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "excluded_columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "reason",
+              "errors"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "path",
+                    "rule",
+                    "message"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "rule": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ready_for_feature_validation": {
+          "type": "boolean"
+        },
+        "validation_errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "rule",
+              "message"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rule": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "split_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "validation_fraction",
+        "random_seed",
+        "feasible",
+        "training_rows",
+        "validation_rows",
+        "training_feature_errors",
+        "error"
+      ],
+      "properties": {
+        "validation_fraction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "random_seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "feasible": {
+          "type": "boolean"
+        },
+        "training_rows": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "validation_rows": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "training_feature_errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "rule",
+              "message"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rule": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule",
+          "columns",
+          "message"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "leakage_assessment": {
+      "const": "not_certified"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EvoMind Data Scientist Assessment v1"
+}

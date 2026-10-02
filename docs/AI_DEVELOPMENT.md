@@ -864,3 +864,25 @@ Classification profiling now includes this numeric report.
 Reports preserve input values and rows. Outlier flags do not prove errors
 and do not automatically trigger removal, clipping, or transformation.
 Use development data only when these reports guide pipeline decisions.
+
+## Categorical Distributions and Cardinality
+
+`analyze_categorical_distributions(X, categorical_columns=..., top_k=10)`
+reports observed/missing counts, unique observed categories, the
+unique-to-observed ratio, and category frequencies.
+
+Percentages use observed values as the denominator. Categories are
+ordered by descending frequency, with text ordering used to resolve ties.
+Unused pandas categorical levels are excluded.
+
+`top_k` limits displayed categories. Remaining category and observation
+counts preserve information about categories outside that limit.
+
+`profile_feature_distributions(X, top_k=10)` combines numeric and
+categorical summaries. Invalid or all-missing categorical columns receive
+skip reasons. Classification reports include both distributions.
+
+Reports do not modify data or automatically exclude high-cardinality
+features. Observed cardinality helps assess potential encoding size, but
+does not establish leakage or the usefulness of a feature. Use development
+data when these summaries influence pipeline decisions.

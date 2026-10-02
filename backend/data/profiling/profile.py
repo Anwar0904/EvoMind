@@ -39,7 +39,7 @@ def profile_classification_dataset(
     from backend.data.profiling.target import analyze_class_distribution
 
     target = analyze_class_distribution(X, y)
-    report = profile_numeric_dataset(X)
+    report = profile_feature_distributions(X)
     report["target"] = target
     return report
 
@@ -69,6 +69,42 @@ def profile_numeric_dataset(X: pd.DataFrame) -> dict:
         "outlier_method": "iqr",
         "iqr_multiplier": 1.5,
         "standard_deviation_ddof": 0,
+        "columns": columns,
+        "skipped_columns": skipped,
+    }
+    return report
+
+
+def profile_feature_distributions(
+    X: pd.DataFrame,
+    *,
+    top_k: int = 10,
+) -> dict:
+    """Combine numeric and categorical development feature summaries."""
+    from backend.data.profiling.categorical import (
+        analyze_categorical_distributions,
+    )
+
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
+        raise ValueError("top_k must be a positive integer.")
+
+    report = profile_numeric_dataset(X)
+    columns = []
+    skipped = []
+
+    for name in report["schema"]["categorical_columns"]:
+        try:
+            categorical = analyze_categorical_distributions(
+                X, categorical_columns=[name], top_k=top_k
+            )
+        except ValueError as exc:
+            skipped.append({"name": name, "reason": str(exc)})
+        else:
+            columns.extend(categorical["columns"])
+
+    report["categorical_distribution"] = {
+        "top_k": top_k,
+        "percentage_denominator": "observed_values",
         "columns": columns,
         "skipped_columns": skipped,
     }

@@ -1,3 +1,6 @@
+from backend.evolution.checkpoint_provenance import validate_checkpoint_assessment
+from backend.memory.assessment_records import verify_assessment_record
+from backend.memory.storage import LocalMemoryStore
 from backend.evolution.environment import validate_resume_environment
 import json
 from copy import deepcopy
@@ -32,9 +35,15 @@ def prepare_search_resume(
     *,
     initial_parents: list[dict],
     configuration: dict,
+    assessment_store: LocalMemoryStore | None = None,
 ) -> dict:
     """Verify live inputs before returning independent saved state."""
     validate_search_checkpoint(checkpoint)
+    if "assessment_reference" in checkpoint:
+        if assessment_store is None:
+            raise ValueError("Linked checkpoint resume requires an assessment_store.")
+        source = validate_checkpoint_assessment(checkpoint, assessment_store)
+        verify_assessment_record(source, X, y)
     validate_resume_environment(checkpoint["state"].get("environment"))
     saved = checkpoint["configuration"]
 

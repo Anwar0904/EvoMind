@@ -142,6 +142,7 @@ def build_search_checkpoint(
     dataset_version_id: str,
     evaluation_protocol_id: str,
     configuration: dict,
+    assessment_reference: dict | None = None,
 ) -> dict:
     """Build an independent record for one completed generation."""
     if not isinstance(state, dict):
@@ -159,5 +160,7 @@ def build_search_checkpoint(
         "configuration": deepcopy(configuration),
         "state": deepcopy(state),
     }
+    if assessment_reference is not None:
+        record["assessment_reference"] = deepcopy(assessment_reference)
     validate_search_checkpoint(record)
     return record

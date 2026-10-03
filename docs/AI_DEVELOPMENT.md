@@ -1067,3 +1067,246 @@ It made no LLM request and executed no suggested action.
 This is exact-context retrieval. Similar-dataset retrieval, semantic search,
 automatic reasoning discovery, and agent-loop integration remain future work.
 Retrieved narrative accuracy still requires review.
+
+## Memory-Backed Dataset Assessment
+
+assess_with_memory connects deterministic assessment with verified memory
+retrieval and immutable record storage.
+
+An exact verified match returns the existing assessment record. On a miss,
+the workflow computes an assessment, builds and saves its record, and checks
+readback. The response identifies whether memory was created or reused and
+includes retrieval counts measured before any new publication.
+
+Blocked and review-required decisions remain unchanged on reuse.
+Invalid inputs, corrupt memory, scan-budget exhaustion, and storage failures
+remain visible errors. Returned reports do not share mutable caller inputs.
+
+Run the real-data demonstration:
+    python -m scripts.demo_memory_backed_assessment
+
+The demonstration reserves test rows before assessment. A real run assessed
+455 development rows and reused the same record on its second call, without
+publishing another record. The 114 reserved test rows were not assessed.
+
+Reuse recomputes evidence for verification; no speed improvement is claimed.
+No LLM or model training runs in this workflow. Search-gate integration,
+reasoning discovery, and the complete agent loop remain future work.
+Concurrent callers may publish separate matching records; this workflow
+does not provide single-record deduplication across concurrent requests.
+
+## Memory-Backed Assessment Search Gate
+
+run_assessed_population_search optionally accepts assessment_store,
+dataset_version_id, evaluation_protocol_id, and max_memory_records.
+
+With memory enabled, the gate creates or reuses an exact-context verified
+assessment through assess_with_memory. Search starts only when its status
+is eligible_for_search. Blocked and review-required records prevent search
+even when retrieved from memory.
+
+Successful responses include assessment_memory with the source record ID,
+canonical content hash, created/reused indicator, and retrieval summary.
+Calls without memory retain their existing response structure.
+
+Search controls, checkpoint callbacks, and resume inputs continue to be
+forwarded. Assessment verification occurs before population search and
+outside its active-time budget. A completed assessment remains saved if
+the subsequent search fails.
+
+Run the real demonstration:
+    python -m scripts.demo_memory_backed_search
+
+A real run reused a verified assessment for 455 development rows, completed
+6 evaluations, and reported validation macro F1 of 0.9765221878224974.
+The 114 reserved test rows were not used for assessment or search.
+This is a functional demonstration, not evidence that memory improves accuracy.
+
+The assessment link is returned by the wrapper and can be persisted through
+build_assessed_search_record. Linked checkpoints are also supported.
+Advisory reasoning is not automatically executed or used to override the gate.
+
+## Saved Search Assessment Provenance
+
+Search records optionally include assessment_reference containing the saved
+assessment record ID and canonical SHA-256 content hash. Older records without
+this field remain valid.
+
+build_assessed_search_record builds a linked search from a memory-backed gate
+response. It verifies the response assessment and source hash, derives dataset
+and protocol metadata from the source, and records its development fingerprint.
+Conflicting supplied fingerprints are rejected.
+
+Linked searches require matching selected feature lists, validation fraction,
+random seed, and development fingerprint. The source must be eligible_for_search.
+
+save_search_record requires an assessment store for linked records and verifies
+the source before publication. load_search_record validates saved searches and
+verifies linked sources on readback. Missing or changed sources raise errors.
+
+Run the real saved-search demonstration:
+    python -m scripts.demo_memory_backed_search
+
+A real search completed 6 evaluations, saved its assessment reference, and
+verified the complete record on readback. The 114 reserved test rows stayed
+outside assessment and search.
+
+Structural search validation alone does not resolve external references.
+Direct LocalSearchStore operations remain low-level storage operations; callers
+should use the validated save/load helpers when assessment provenance matters.
+
+Hashes establish content consistency, not authorship or proof of execution.
+Configuration remains caller supplied; verification checks the assessment-
+related settings, not every search-control value against execution.
+Historical linkage verification does not require the current runtime to match
+the assessment environment. Live reuse performs that separate runtime check.
+Checkpoint builders accept assessment references for linked persistence.
+
+## Checkpoint Assessment Provenance and Resume
+
+Checkpoint records optionally contain assessment_reference with the saved
+assessment ID and canonical content hash. Existing unlinked checkpoints
+remain supported.
+
+validate_checkpoint_assessment verifies the source hash, eligibility,
+dataset/protocol metadata, feature selections, split settings, development
+fingerprint, and agreement between checkpoint and assessment environments.
+
+The save_search_checkpoint, load_search_checkpoint, and
+latest_search_checkpoint helpers verify linked sources. Direct checkpoint
+storage operations validate structure but do not resolve external references.
+
+Linked resume requires an assessment store. prepare_search_resume verifies
+the source against live data and the current runtime before returning state.
+The search engine forwards the store into this guard. The memory-backed gate
+also requires its retrieved assessment reference to match the checkpoint.
+
+Checkpoint callbacks must explicitly supply assessment_reference when
+building linked records, including subsequent resumed-generation records.
+The reference is not automatically inserted into callback state.
+
+Run the real interrupted-search demonstration:
+    python -m scripts.demo_assessment_checkpoint_resume
+
+A real run saved linked generation 1, interrupted, then resumed and saved
+linked generation 2. It performed 3 new evaluations for 6 total evaluations,
+preserved the original checkpoint bytes, and retained the assessment reference.
+The 114 reserved test rows stayed outside assessment and search.
+
+Resume remains mutation/crossover-only; LLM-enabled checkpoint resume is
+unsupported. Content hashes establish consistency, not authorship or proof
+of execution. Caller-supplied metadata does not certify dataset provenance.
+
+## Research Agent Hypothesis Proposals
+
+`backend/agents/research.py` provides `propose_research_hypotheses`
+and `validate_research_hypotheses`.
+
+The Research Agent uses the existing bounded assessment evidence to
+select up to three distinct supported comparisons:
+- Logistic regression versus random forest.
+- Standard scaling versus no scaling for logistic regression.
+- No class weighting versus balanced class weighting with a fixed model.
+
+The LLM supplies comparison choices, evidence references, rationale,
+and limitations. Python constructs each hypothesis statement from the
+selected comparison. The final report follows
+`contracts/research-hypotheses.v1.schema.json`.
+
+Validation preserves the deterministic assessment status, rejects
+unknown evidence references and duplicate identifiers or comparisons,
+and requires target evidence for class-weight comparisons.
+Scaling proposals require recommended numeric features.
+Invalid configuration or assessment prevents an LLM call.
+Client failures and invalid responses remain visible.
+
+Evidence IDs provide context; they do not select experiment columns.
+These proposals do not authorize execution or override blocked or
+review-required assessments. `hypothesis_review_required` remains true.
+Free-text rationale and limitations are not factually certified.
+Hypotheses require controlled experiments before any improvement claim.
+This component does not perform literature retrieval, experiment
+planning, model fitting, or hypothesis testing.
+
+Run the local demo with:
+`python -m scripts.demo_research_agent --model qwen2.5:3b --timeout 300`
+
+The demo reserves 114 test rows before assessing 455 development rows.
+It requests hypotheses without executing a model comparison.
+
+## Controlled Experiment Comparison Planner
+
+`backend/agents/experiment_planner.py` provides
+`plan_research_comparisons` and `validate_comparison_plan`.
+Plans follow `contracts/comparison-plan.v1.schema.json`.
+
+The planner accepts validated research hypotheses, an eligible
+deterministic assessment, and a valid logistic regression reference.
+Blocked and review-required assessments raise AssessmentPlanningBlocked.
+
+Each hypothesis produces a baseline and candidate:
+- Scaling: none versus standard for all recommended numeric features,
+  with the model and other settings fixed.
+- Class weighting: null versus balanced, with the model and other
+  settings fixed.
+- Model family: logistic regression versus random forest, preserving
+  preprocessing and class weighting. The forest uses 100 trees,
+  unlimited depth, minimum leaf size 1, sqrt feature sampling, and
+  the assessment seed. This compares whole model configurations.
+
+Feature selection, validation fraction, and seed come from the assessment.
+The primary metric is validation macro F1.
+Each pair plans two evaluations; the complete plan must fit the caller's
+budget of two to six evaluations. No hypotheses are silently dropped.
+Repeated pipelines across pairs are counted separately.
+
+Plans record a positive finite timeout per evaluation. This module
+does not execute models or enforce elapsed time; an executor must do so.
+Validation reconstructs expected variants and checks source content
+hashes, settings, ordering, and evaluation counts.
+Hashes identify content; they do not authenticate its origin.
+Plan validation does not verify live dataset values or certify
+free-text research rationale.
+
+Run `python -m scripts.demo_experiment_planner` for a hand-authored
+three-hypothesis demonstration using 455 development rows and
+114 reserved test rows. The demo performs no model fitting or LLM call.
+
+## Timed Controlled Comparison Execution
+
+`backend/agents/comparison_execution.py` provides
+`execute_comparison_plan`.
+
+Before starting workers, the executor validates the complete plan against
+its research, assessment, and reference pipeline. It recomputes the
+assessment from live development inputs using the planned split settings
+and rejects changed measured assessments.
+
+Each baseline and candidate runs sequentially through
+`evaluate_with_diagnostics`, with the planned timeout, feature columns,
+validation fraction, and seed. Workers reproduce the same stratified
+holdout from the same input snapshots and settings.
+Each planned evaluation is attempted once; repeated pipelines across
+pairs are evaluated separately. Failed attempts are counted and are not
+retried. Later evaluations continue after a worker failure.
+
+Results preserve accuracy, macro F1, convergence flags, structured
+category/message warnings, and evaluation durations.
+Timeouts, worker failures, and malformed diagnostics produce explicit
+failure records without fabricated metrics.
+A pair receives a macro F1 delta only when both evaluations complete.
+Pairs with non-converged fits retain their measured delta but are marked
+not_converged. Incomplete pairs have a null delta.
+
+Results record the plan content hash and the actual development-data
+fingerprint. Matching assessment summaries alone does not prove identity
+with earlier raw dataset rows.
+The executor does not persist records, promote models, or establish
+statistical significance. Durations exclude preflight assessment checks.
+There is no separate whole-plan deadline.
+
+Run `python -m scripts.demo_comparison_execution` for real timed
+evaluations of hand-authored hypotheses on 455 development rows.
+The 114 reserved test rows remain outside assessment and execution.
+The demonstrated unscaled logistic regression reaches its iteration
+limit; its scaling comparison therefore requires convergence review.

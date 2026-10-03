@@ -154,13 +154,16 @@ class AdaptiveSupervisorTests(unittest.TestCase):
         self.assertEqual(output["stop_reason"], "no_conclusive_comparison")
         self.assertIsNone(output["best_observed"])
 
-    def test_random_forest_champion_preserves_logistic_planning_reference(self):
+    def test_random_forest_champion_updates_planning_reference(self):
         with patch(
             WORKFLOW, return_value=self.cycle(0.8, model="random_forest")
         ):
             output = self.run_loop(max_cycles=1)
         self.assertEqual(output["best_observed"]["pipeline"]["model"]["name"], "random_forest")
-        self.assertEqual(output["next_reference_pipeline"], self.reference)
+        self.assertEqual(
+            output["next_reference_pipeline"],
+            output["best_observed"]["pipeline"],
+        )
         self.assertIsNone(output["best_logistic_reference"])
 
     def test_lower_score_does_not_replace_best_observed(self):

@@ -106,8 +106,6 @@ def run_comparison_supervisor(
     errors = validate_pipeline(reference)
     if errors:
         raise ValueError(f"Invalid reference pipeline: {errors}")
-    if reference["model"]["name"] != "logistic_regression":
-        raise ValueError("Comparison planning requires a logistic regression reference.")
 
     memory = assess_with_memory(
         features.copy(deep=True),

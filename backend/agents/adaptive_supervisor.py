@@ -182,7 +182,8 @@ def run_adaptive_supervisor(
                 > best_logistic["metrics"]["f1_macro"]
             ):
                 best_logistic = deepcopy(logistic)
-                reference = deepcopy(logistic["pipeline"])
+
+        reference = deepcopy(best["pipeline"])
         feedback = {
             "f1_macro": score,
             "model": measured_best["pipeline"]["model"]["name"],
@@ -209,7 +210,7 @@ def run_adaptive_supervisor(
             "Repeated adaptive selection on one holdout can overfit validation data.",
             "Observed improvements do not establish significance or generalization.",
             "Research narrative accuracy requires factual review.",
-            "Planning currently requires a logistic regression reference.",
+            "Planning supports logistic regression and random forest references.",
             "Cycle comparison and search records are persisted; this summary is not.",
         ],
     }

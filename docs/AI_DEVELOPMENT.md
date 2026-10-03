@@ -1196,3 +1196,40 @@ The 114 reserved test rows stayed outside assessment and search.
 Resume remains mutation/crossover-only; LLM-enabled checkpoint resume is
 unsupported. Content hashes establish consistency, not authorship or proof
 of execution. Caller-supplied metadata does not certify dataset provenance.
+
+## Research Agent Hypothesis Proposals
+
+`backend/agents/research.py` provides `propose_research_hypotheses`
+and `validate_research_hypotheses`.
+
+The Research Agent uses the existing bounded assessment evidence to
+select up to three distinct supported comparisons:
+- Logistic regression versus random forest.
+- Standard scaling versus no scaling for logistic regression.
+- No class weighting versus balanced class weighting with a fixed model.
+
+The LLM supplies comparison choices, evidence references, rationale,
+and limitations. Python constructs each hypothesis statement from the
+selected comparison. The final report follows
+`contracts/research-hypotheses.v1.schema.json`.
+
+Validation preserves the deterministic assessment status, rejects
+unknown evidence references and duplicate identifiers or comparisons,
+and requires target evidence for class-weight comparisons.
+Scaling proposals require recommended numeric features.
+Invalid configuration or assessment prevents an LLM call.
+Client failures and invalid responses remain visible.
+
+Evidence IDs provide context; they do not select experiment columns.
+These proposals do not authorize execution or override blocked or
+review-required assessments. `hypothesis_review_required` remains true.
+Free-text rationale and limitations are not factually certified.
+Hypotheses require controlled experiments before any improvement claim.
+This component does not perform literature retrieval, experiment
+planning, model fitting, or hypothesis testing.
+
+Run the local demo with:
+`python -m scripts.demo_research_agent --model qwen2.5:3b --timeout 300`
+
+The demo reserves 114 test rows before assessing 455 development rows.
+It requests hypotheses without executing a model comparison.

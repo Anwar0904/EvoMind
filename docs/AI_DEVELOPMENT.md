@@ -1704,3 +1704,31 @@ Measured results and limitations:
 All 144 fits were used. Random search won two paired runs; seven tied.
 Mutation-only evolution showed no observed advantage in this pilot.
 No LLM-guided strategy was evaluated. Reserved test rows remained excluded.
+
+## Grid-bounded LLM search ablation
+
+`GridBoundedBenchmarkClient` restricts logistic regression proposals to
+the reference's reachable mutation grid, keeping max_iter and model family
+fixed. It constrains the response schema and independently checks returned
+pipelines. Out-of-grid responses are rejected without repair.
+
+The client caps actual provider calls and per-call timeouts. It records
+valid responses, failures, budget-exhausted requests, response hashes,
+original prompt hashes, and model-call durations. Valid proposals can
+still duplicate existing candidates. Budget-exhausted search attempts
+do not create additional provider calls.
+
+Run:
+
+    python -m scripts.demo_llm_search_ablation --model qwen2.5:3b --timeout 300 --max-llm-calls 2
+
+The pilot gives random, mutation-only, and LLM-guided search eight fits
+each and a common 600-second search cap. Its two valid model responses
+included one duplicate and one new candidate. All three strategies reached
+the same best development macro F1; model calls added 75.33 seconds.
+
+Measured evidence and limitations:
+`research/results/llm_search_ablation_pilot_v1.md`.
+
+This is a one-dataset, one-seed pilot. It does not establish an LLM benefit
+or generalization. Reserved test rows remain excluded; promotion is disabled.

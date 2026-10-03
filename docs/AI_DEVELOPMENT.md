@@ -1491,3 +1491,45 @@ source links on readback:
 The search bridge itself still returns an in-memory response; persistence
 is explicitly performed by the demo or its caller. Reserved test rows
 remain excluded, and model promotion remains disabled.
+
+## Bounded research-to-search workflow
+
+`backend/agents/research_search_workflow.py` connects one comparison
+Supervisor cycle to Critic-guided evolutionary search and verified persistence.
+
+`run_research_search_workflow` requires explicit comparison and search
+evaluation budgets whose sum cannot exceed the total evaluation budget.
+Invalid search controls are rejected before the comparison phase starts.
+The comparison Supervisor validates its own inputs and controls.
+
+The comparison phase assesses development inputs, requests schema-validated
+research hypotheses, plans controlled comparisons, executes timed workers,
+persists the comparison, and constructs a verified Critic review.
+
+If no comparison provides a conclusive parent, the workflow returns
+`no_conclusive_comparison` with the saved comparison and no search record.
+Otherwise, it runs bounded mutation search and saves an assessment-linked
+search with verified comparison and Critic provenance.
+
+Search readback reverifies both source stores and must equal the published
+record. Total evaluations count comparison attempts plus search evaluations.
+Errors propagate; already-published records may remain after later failures.
+
+The total evaluation budget does not impose a single whole-workflow time
+deadline. Research timeout, per-evaluation timeout, and search timeout are
+separate controls.
+
+The workflow response is returned in memory. Comparison and search records
+are persisted, but a separate workflow record is not created. Promotion is
+disabled, and research narratives still require factual review.
+
+Run the real local demonstration:
+
+    python -m scripts.demo_research_search_workflow --model qwen2.5:3b --timeout 300
+
+The demo uses an eight-evaluation total budget, reserves test rows before
+assessment, and performs all comparisons and search on development data.
+A completed workflow does not establish generalization or significance.
+
+This implements one complete research-to-search pass. Repeated adaptive
+feedback cycles remain separate work.

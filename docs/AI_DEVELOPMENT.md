@@ -1037,3 +1037,33 @@ authors or prevent coordinated editing of local files.
 Assessment metadata labels are caller supplied. Records do not yet capture
 the LLM model digest, generation settings, or complete prompt.
 Semantic retrieval and full agent-loop integration remain future work.
+
+## Verified Assessment Memory Retrieval
+
+find_verified_assessments retrieves records for an exact development context:
+dataset version, evaluation protocol, data fingerprint, validation fraction,
+random seed, and runtime environment must match.
+
+Matching assessments are recomputed against live inputs before being returned.
+Original assessment statuses are preserved, including blocked and review_required.
+Results are ordered by creation timestamp descending, then record ID descending.
+
+The report includes scanned, verified, returned, and excluded record counts.
+The result limit applies after verification. Exclusion counts use the first
+mismatching check in metadata, data, split, and environment order.
+
+An explicit max_records budget bounds the number of record files scanned.
+Exceeding this budget raises an error instead of returning partial results.
+Hidden pending files are ignored. Invalid filenames, malformed records,
+and matching assessments with inconsistent recomputed evidence raise errors.
+
+Run the read-only demonstration with an existing reasoning record ID:
+    python -m scripts.demo_memory_retrieval --reasoning-id YOUR_REASONING_ID
+
+A real demonstration retrieved the previously saved assessment from live
+development inputs and verified its linked advisory reasoning.
+It made no LLM request and executed no suggested action.
+
+This is exact-context retrieval. Similar-dataset retrieval, semantic search,
+automatic reasoning discovery, and agent-loop integration remain future work.
+Retrieved narrative accuracy still requires review.

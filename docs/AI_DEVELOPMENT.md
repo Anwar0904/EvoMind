@@ -1271,3 +1271,42 @@ free-text research rationale.
 Run `python -m scripts.demo_experiment_planner` for a hand-authored
 three-hypothesis demonstration using 455 development rows and
 114 reserved test rows. The demo performs no model fitting or LLM call.
+
+## Timed Controlled Comparison Execution
+
+`backend/agents/comparison_execution.py` provides
+`execute_comparison_plan`.
+
+Before starting workers, the executor validates the complete plan against
+its research, assessment, and reference pipeline. It recomputes the
+assessment from live development inputs using the planned split settings
+and rejects changed measured assessments.
+
+Each baseline and candidate runs sequentially through
+`evaluate_with_diagnostics`, with the planned timeout, feature columns,
+validation fraction, and seed. Workers reproduce the same stratified
+holdout from the same input snapshots and settings.
+Each planned evaluation is attempted once; repeated pipelines across
+pairs are evaluated separately. Failed attempts are counted and are not
+retried. Later evaluations continue after a worker failure.
+
+Results preserve accuracy, macro F1, convergence flags, structured
+category/message warnings, and evaluation durations.
+Timeouts, worker failures, and malformed diagnostics produce explicit
+failure records without fabricated metrics.
+A pair receives a macro F1 delta only when both evaluations complete.
+Pairs with non-converged fits retain their measured delta but are marked
+not_converged. Incomplete pairs have a null delta.
+
+Results record the plan content hash and the actual development-data
+fingerprint. Matching assessment summaries alone does not prove identity
+with earlier raw dataset rows.
+The executor does not persist records, promote models, or establish
+statistical significance. Durations exclude preflight assessment checks.
+There is no separate whole-plan deadline.
+
+Run `python -m scripts.demo_comparison_execution` for real timed
+evaluations of hand-authored hypotheses on 455 development rows.
+The 114 reserved test rows remain outside assessment and execution.
+The demonstrated unscaled logistic regression reaches its iteration
+limit; its scaling comparison therefore requires convergence review.

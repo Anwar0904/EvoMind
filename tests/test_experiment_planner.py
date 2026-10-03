@@ -191,12 +191,25 @@ class ExperimentPlannerTests(unittest.TestCase):
                 self.research, self.assessment, reference
             )
 
-    def test_random_forest_reference_is_explicitly_rejected(self):
-        reference = self.plan()["comparisons"][2]["candidate"]
-        with self.assertRaisesRegex(ValueError, "logistic regression"):
-            plan_research_comparisons(
-                self.research, self.assessment, reference
-            )
+    def test_random_forest_reference_is_supported(self):
+        self.reference["model"] = {
+            "name": "random_forest",
+            "hyperparameters": {
+                "n_estimators": 100,
+                "max_depth": None,
+                "min_samples_leaf": 1,
+                "max_features": "sqrt",
+                "class_weight": None,
+                "random_state": 17,
+            },
+        }
+        plan = self.plan()
+        family = next(
+            pair for pair in plan["comparisons"]
+            if pair["comparison"] == "logistic_regression_vs_random_forest"
+        )
+        self.assertEqual(family["baseline"]["model"]["name"], "logistic_regression")
+        self.assertEqual(family["candidate"]["model"]["name"], "random_forest")
 
     def test_tampered_controls_pipelines_hashes_and_counts_are_rejected(self):
         original = self.plan()

@@ -1241,7 +1241,8 @@ It requests hypotheses without executing a model comparison.
 Plans follow `contracts/comparison-plan.v1.schema.json`.
 
 The planner accepts validated research hypotheses, an eligible
-deterministic assessment, and a valid logistic regression reference.
+deterministic assessment, and a valid logistic regression or random forest
+reference.
 Blocked and review-required assessments raise AssessmentPlanningBlocked.
 
 Each hypothesis produces a baseline and candidate:
@@ -1378,3 +1379,328 @@ Run the demonstration against an existing comparison record:
 
 The demonstration loads the saved record and validates its Critic review.
 It performs no training, LLM request, or model promotion.
+
+## One-cycle comparison Supervisor
+
+`backend/agents/comparison_supervisor.py` connects verified assessment
+memory, LLM research proposals, deterministic comparison planning,
+timed diagnostic execution, comparison persistence, and Critic review.
+
+`run_comparison_supervisor` validates controls and a logistic regression
+or random forest reference before assessment publication. Blocked or review-required
+assessments stop the cycle before research or model execution.
+
+Research proposals use a schema-enforced hypothesis limit. The effective
+limit is the smaller of `max_hypotheses` and `max_evaluations // 2`.
+Each comparison requires two evaluations. Duplicate comparisons and
+invalid proposals remain rejected; no hypotheses are silently discarded.
+
+Execution uses the assessment's recommended feature columns.
+Research evidence IDs cite assessment facts and do not select a feature
+subset. Free-text rationale and limitations require factual review.
+
+The Supervisor saves the validated comparison, loads it back, compares
+its content hash, and verifies it against live development inputs before
+constructing and validating the Critic review.
+
+Worker failures and non-convergence remain recorded and may produce
+inconclusive reviews. Research, publication, and verification failures
+propagate instead of returning a successful cycle. Assessment records
+and already-published comparison records may remain after later failures.
+
+The returned status is `review_required`, and promotion is disallowed.
+The comparison record is persisted; the returned Supervisor response and
+Critic review are not separately persisted by this function.
+
+Run the real local demonstration:
+
+    python -m scripts.demo_comparison_supervisor --model qwen2.5:3b --timeout 300
+
+The demo reserves test rows before assessment and requests one hypothesis.
+It executes development-data comparisons only. A completed cycle does
+not establish generalization, narrative accuracy, or statistical significance.
+
+This entry point runs one comparison cycle. Adaptive feedback, repeated
+cycles, and integration with evolutionary search remain separate work.
+
+## Critic-guided evolutionary search
+
+`backend/agents/critic_guided_search.py` connects validated comparison
+Critic outcomes to bounded evolutionary population search.
+
+`select_critic_search_parents` validates the review against its comparison
+record. A conclusive candidate advantage selects the candidate pipeline.
+A baseline advantage or no material difference selects the baseline.
+Failed and non-converged comparisons supply no parents. Identical
+selected pipelines are deduplicated. No eligible parents causes rejection.
+
+`run_critic_guided_population_search` verifies the comparison against live
+development inputs before selecting parents. It preserves the reviewed
+validation fraction, random seed, dataset identifier, and protocol identifier.
+The assessment gate supplies the recommended feature columns.
+
+Positive finite time limits and positive integer generation, evaluation,
+offspring, survivor, and memory controls are required. Search runs through
+the existing assessed population-search implementation with explicit
+generation, evaluation, and search-time budgets.
+
+The response includes the source comparison ID and content hash,
+the validated Critic review, selected parents, and assessed search output.
+Promotion remains disabled. This bridge does not persist its response
+or search result and does not request LLM mutations.
+
+Run the real demonstration using a saved comparison:
+
+    python -m scripts.demo_critic_guided_search --record-id <comparison-record-uuid>
+
+The demo reserves test rows before rebuilding development inputs.
+Search and assessment use development data only. Holdout-based parent
+selection does not establish generalization or statistical significance.
+
+This bridge connects one reviewed comparison record to one bounded search.
+Repeated adaptive cycles and durable records linking the search to its
+source comparison remain separate work.
+
+## Persisted Critic-guided search provenance
+
+`backend/evolution/critic_provenance.py` builds, saves, and loads
+assessment-linked search records with verified comparison and Critic guidance.
+
+The search configuration contains `critic_guidance`: the source comparison
+ID and content hash, the Critic review, and the selected initial parents.
+The existing search-record schema and assessment reference remain unchanged.
+
+Validation loads both persisted sources and checks assessment content,
+dataset and protocol identifiers, development fingerprint, reviewed settings,
+Critic consistency, parent selection, and first-generation parents.
+Recorded generation and evaluation totals must remain within their budgets.
+
+Use `build_critic_guided_search_record`,
+`save_critic_guided_search_record`, and `load_critic_guided_search_record`
+with both an assessment store and a comparison store. Loading reverifies
+the source links, so missing or changed sources cause rejection.
+
+These specialized helpers enforce Critic provenance. Generic search-record
+helpers do not verify the additional comparison and Critic guidance.
+Content hashes check consistency and do not authenticate model execution.
+
+The real Critic-guided search demo now saves its search and verifies all
+source links on readback:
+
+    python -m scripts.demo_critic_guided_search --record-id <comparison-record-uuid>
+
+The search bridge itself still returns an in-memory response; persistence
+is explicitly performed by the demo or its caller. Reserved test rows
+remain excluded, and model promotion remains disabled.
+
+## Bounded research-to-search workflow
+
+`backend/agents/research_search_workflow.py` connects one comparison
+Supervisor cycle to Critic-guided evolutionary search and verified persistence.
+
+`run_research_search_workflow` requires explicit comparison and search
+evaluation budgets whose sum cannot exceed the total evaluation budget.
+Invalid search controls are rejected before the comparison phase starts.
+The comparison Supervisor validates its own inputs and controls.
+
+The comparison phase assesses development inputs, requests schema-validated
+research hypotheses, plans controlled comparisons, executes timed workers,
+persists the comparison, and constructs a verified Critic review.
+
+If no comparison provides a conclusive parent, the workflow returns
+`no_conclusive_comparison` with the saved comparison and no search record.
+Otherwise, it runs bounded mutation search and saves an assessment-linked
+search with verified comparison and Critic provenance.
+
+Search readback reverifies both source stores and must equal the published
+record. Total evaluations count comparison attempts plus search evaluations.
+Errors propagate; already-published records may remain after later failures.
+
+The total evaluation budget does not impose a single whole-workflow time
+deadline. Research timeout, per-evaluation timeout, and search timeout are
+separate controls.
+
+The workflow response is returned in memory. Comparison and search records
+are persisted, but a separate workflow record is not created. Promotion is
+disabled, and research narratives still require factual review.
+
+Run the real local demonstration:
+
+    python -m scripts.demo_research_search_workflow --model qwen2.5:3b --timeout 300
+
+The demo uses an eight-evaluation total budget, reserves test rows before
+assessment, and performs all comparisons and search on development data.
+A completed workflow does not establish generalization or significance.
+
+This implements one complete research-to-search pass. Repeated adaptive
+feedback cycles remain separate work.
+
+## Adaptive Supervisor cycles
+
+`backend/agents/adaptive_supervisor.py` repeats the persisted research-to-search
+workflow with a shared evaluation budget, cycle limit, and patience stopping.
+
+Each cycle reserves a comparison budget and limits search to the remaining
+evaluation allocation. Actual evaluations are counted cumulatively.
+
+Measured validation macro F1 and model family inform the next research
+objective. The best converged pipeline updates the next planning reference,
+whether it uses logistic regression or random forest. The best logistic
+regression pipeline remains available separately for inspection.
+
+The first search establishes the observed baseline. Subsequent cycles reset
+patience only when improvement strictly exceeds `minimum_improvement`.
+Stopping includes patience, cycle limit, exhausted or insufficient budget,
+and inconclusive comparisons. Errors propagate without silent retry.
+
+Cycle comparison and search records are persisted and verified. The adaptive
+summary is returned in memory. Promotion remains disabled.
+
+Run:
+
+    python -m scripts.demo_adaptive_supervisor --model qwen2.5:3b --timeout 300
+
+The real demonstration completed two cycles using ten of twelve evaluations
+and stopped on patience. Reserved test rows remained unused.
+
+Repeated selection on one holdout can overfit validation data. These results
+do not establish generalization or significance. Research narratives require
+factual review.
+
+## Planning with both model families
+
+Comparison planning accepts logistic regression and random forest references.
+Existing logistic regression comparison recipes remain unchanged.
+
+For a random forest reference:
+- The family comparison preserves its forest parameters and constructs a
+  logistic regression baseline with C=1.0 and max_iter=500.
+- The scaling comparison constructs two logistic regression counterparts;
+  only their numeric scaler differs.
+- The class-weight comparison keeps the forest family and other settings
+  fixed, comparing null with balanced.
+
+For family comparisons, balanced_subsample is normalized to null on both
+models because logistic regression does not support balanced_subsample.
+Other shared class-weight settings are preserved. Scaling counterparts also
+use null when the forest reference uses balanced_subsample.
+
+Evidence IDs cite assessment facts; they do not select feature columns.
+Run `python -m scripts.demo_multimodel_planning` to execute, persist, and
+verify all three comparisons from a forest reference. Reserved test rows
+remain outside assessment and execution. Non-converged fits require review,
+and the adaptive Supervisor continues to prohibit model promotion.
+
+## Repeated development comparison evaluation
+
+`evaluate_repeated_comparisons` evaluates fixed planned pipelines across
+two to ten unique development split seeds. It validates the source plan,
+checks the live assessment, and checks every requested split's eligibility
+before starting workers. Requests exceeding the whole evaluation budget
+are rejected without partial execution. The maximum budget is 60 fits.
+
+Each pair uses the same split seed, selected columns, validation fraction,
+and timeout. Pipeline parameters, including random forest random_state,
+remain fixed across splits. Worker failures are recorded without retries;
+later pairs continue within the declared budget.
+
+Reports preserve per-seed metrics, convergence warnings, failures, counts,
+the source plan and its hash, and the live development fingerprint.
+Summaries include only pairs where both fits converged. They report mean
+scores, paired mean delta, sample standard deviation when at least two
+pairs qualify, delta range, and directional win/tie counts. Missing usable
+pairs produce null statistics rather than fabricated scores.
+
+Run `python -m scripts.demo_repeated_comparison_evaluation` for all three
+forest-reference comparisons on seeds 17, 23, and 42, requiring 18 fits.
+The demo writes finite JSON under
+`artifacts/evaluations/repeated_comparisons` and checks exact JSON readback.
+This readback checks serialization; it does not authenticate execution or
+provide a domain-validated immutable memory record.
+
+Reserved test rows remain excluded. Overlapping holdouts are dependent;
+these descriptive summaries do not establish statistical significance or
+generalization. Excluding failed or non-converged fits can bias summaries,
+so inspect coverage alongside scores. Development-based candidate selection
+can retain selection bias. Model promotion remains disabled.
+
+## Controlled scaling convergence study
+
+Run `python -m scripts.demo_scaling_convergence` to compare unscaled and
+standard-scaled logistic regression at prescribed iteration limits of
+500, 5000, and 20000, using development split seeds 17, 23, and 42.
+
+Both pipelines in each pair share C=1.0, null class_weight, and the same
+iteration limit. Each fit has a 30-second timeout. The study runs 18 fits
+and saves the complete finite JSON report with exact readback verification.
+These are prescribed conditions, not automatic retries.
+
+The demonstrated run on 455 breast-cancer development rows produced:
+- 500 iterations: zero converged pairs; all three unscaled fits failed
+  to converge, so summary statistics were null.
+- 5000 iterations: all three pairs converged; mean scaling macro F1
+  delta was 0.03121823, with sample standard deviation 0.03039091.
+- 20000 iterations: all three pairs converged with the same summary.
+
+This supports using 5000 iterations for subsequent controlled studies on
+this dataset; it does not guarantee convergence on other datasets.
+Existing planner recipes remain unchanged. The 114 reserved test rows
+were excluded, and overlapping development splits do not establish
+statistical significance or generalization. Model promotion remains disabled.
+
+## Random-search baseline
+
+`run_random_search` provides a bounded baseline for comparison with
+mutation-only evolutionary search. It evaluates the supplied reference
+first, then samples unique configurations uniformly without replacement
+from the Cartesian product of the supported mutation choices.
+
+The search remains within the reference model family. Logistic regression
+varies C, numeric scaling, and class_weight while keeping max_iter fixed.
+Random forest varies tree count, depth, leaf size, max_features,
+class_weight, and numeric scaling while keeping random_state fixed.
+Valid reference values outside the standard grids remain available in
+each relevant dimension, matching values retained during mutation.
+
+Sampling and development split seeds are explicit. Each attempted fit,
+including failures and non-convergence, consumes the evaluation budget.
+Failed fits are not retried. Only converged completed fits enter ranking.
+The remaining search time caps each worker timeout; search-space exhaustion
+and time limits can stop execution before the evaluation cap.
+
+Run `python -m scripts.demo_search_baselines` for a real comparison with
+mutation-only evolutionary search. Both receive the same reference,
+development split, feature columns, eight-evaluation cap, per-fit timeout,
+and search timeout. Logistic max_iter is 5000 for this demonstration.
+Reports retain actual counts, controls, full results, and JSON readback.
+
+The demonstrated breast-cancer run used eight evaluations per strategy;
+both achieved validation macro F1 of 0.97652219. This single run does not
+establish a superior strategy. Broader comparisons require multiple
+datasets and search seeds. Reserved test rows remain excluded, and no
+LLM request or model promotion is performed.
+
+## Multidataset search baseline benchmark
+
+`python -m scripts.benchmark_search_baselines` compares random and
+mutation-only evolutionary search across numeric datasets and joint
+split/search seeds. Every assessment is preflighted before fitting.
+The benchmark checks the whole evaluation cap, saves each completed
+paired case, and reports actual counts and paired coverage.
+
+The default duplicate policy preserves rows for assessment review.
+The explicit `--duplicate-policy unique_features` variant rejects
+conflicting duplicate labels and removes repeated feature rows before
+the outer split. Original and retained counts are recorded; this
+dataset transformation must be disclosed.
+
+Run:
+
+    python -m scripts.benchmark_search_baselines --datasets iris wine breast_cancer --seeds 17 23 42 --max-evaluations 8 --total-max-evaluations 144 --duplicate-policy unique_features
+
+Measured results and limitations:
+`research/results/search_baseline_pilot_v1.md`.
+
+All 144 fits were used. Random search won two paired runs; seven tied.
+Mutation-only evolution showed no observed advantage in this pilot.
+No LLM-guided strategy was evaluated. Reserved test rows remained excluded.

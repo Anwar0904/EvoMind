@@ -77,8 +77,6 @@ def _construct_plan(
     errors = validate_pipeline(reference_pipeline)
     if errors:
         raise ValueError(f"Invalid reference pipeline: {errors}")
-    if reference_pipeline["model"]["name"] != "logistic_regression":
-        raise ValueError("This planner requires a logistic regression reference.")
 
     planned_evaluations = 2 * len(research["hypotheses"])
     if planned_evaluations > max_evaluations:
@@ -99,6 +97,26 @@ def _construct_plan(
         candidate = deepcopy(reference_pipeline)
         comparison = hypothesis["comparison"]
 
+        if (
+            reference_pipeline["model"]["name"] == "random_forest"
+            and comparison != "class_weight_none_vs_balanced"
+        ):
+            weight = reference_pipeline["model"]["hyperparameters"]["class_weight"]
+            # balanced_subsample has no logistic regression counterpart.
+            shared_weight = None if weight == "balanced_subsample" else weight
+            baseline["model"] = {
+                "name": "logistic_regression",
+                "hyperparameters": {
+                    "C": 1.0,
+                    "max_iter": 500,
+                    "class_weight": shared_weight,
+                },
+            }
+            if comparison == "standard_scaling_vs_no_scaling":
+                candidate = deepcopy(baseline)
+            else:
+                candidate["model"]["hyperparameters"]["class_weight"] = shared_weight
+
         if comparison == "standard_scaling_vs_no_scaling":
             baseline["preprocessing"]["numeric"]["scaler"] = "none"
             candidate["preprocessing"]["numeric"]["scaler"] = "standard"
@@ -108,19 +126,20 @@ def _construct_plan(
             candidate["model"]["hyperparameters"]["class_weight"] = "balanced"
 
         elif comparison == "logistic_regression_vs_random_forest":
-            candidate["model"] = {
-                "name": "random_forest",
-                "hyperparameters": {
-                    "n_estimators": 100,
-                    "max_depth": None,
-                    "min_samples_leaf": 1,
-                    "max_features": "sqrt",
-                    "class_weight": baseline["model"]["hyperparameters"][
-                        "class_weight"
-                    ],
-                    "random_state": settings["random_seed"],
-                },
-            }
+            if reference_pipeline["model"]["name"] == "logistic_regression":
+                candidate["model"] = {
+                    "name": "random_forest",
+                    "hyperparameters": {
+                        "n_estimators": 100,
+                        "max_depth": None,
+                        "min_samples_leaf": 1,
+                        "max_features": "sqrt",
+                        "class_weight": baseline["model"]["hyperparameters"][
+                            "class_weight"
+                        ],
+                        "random_state": settings["random_seed"],
+                    },
+                }
         else:
             raise ValueError("Unsupported comparison.")
 

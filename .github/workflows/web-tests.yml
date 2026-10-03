@@ -10,8 +10,7 @@ on:
       - 'backend/**'
       - 'alembic/**'
       - alembic.ini
-      - tests/web_tests/test_health_api.py
-      - tests/web_tests/test_database.py
+      - 'tests/web_tests/**'
       - requirements-web.txt
       - pytest.ini
       - '.github/workflows/web-tests.yml'
@@ -23,8 +22,7 @@ on:
       - 'backend/**'
       - 'alembic/**'
       - alembic.ini
-      - tests/web_tests/test_health_api.py
-      - tests/web_tests/test_database.py
+      - 'tests/web_tests/**'
       - requirements-web.txt
       - pytest.ini
       - '.github/workflows/web-tests.yml'
@@ -74,5 +72,11 @@ jobs:
       - name: Apply database migrations
         run: python -m alembic upgrade head
 
-      - name: Run API and database tests
-        run: python -m pytest tests/web_tests/test_health_api.py tests/web_tests/test_database.py -q
+      - name: Run API, database, security, and auth tests
+        run: |
+          python -m pytest \
+            tests/web_tests/test_health_api.py \
+            tests/web_tests/test_database.py \
+            tests/web_tests/test_security.py \
+            tests/web_tests/test_auth_api.py \
+            -q

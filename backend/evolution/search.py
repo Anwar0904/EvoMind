@@ -1,3 +1,5 @@
+from copy import deepcopy
+from backend.evolution.llm_feedback import build_llm_feedback
 from backend.memory.storage import LocalMemoryStore
 from backend.evolution.environment import current_search_environment
 from collections.abc import Callable
@@ -7,7 +9,6 @@ from backend.evolution.lineage import build_lineage_event, pipeline_id
 from math import isfinite
 from time import perf_counter
 import json
-from copy import deepcopy
 
 import pandas as pd
 
@@ -175,24 +176,14 @@ def run_population_search(
         population = build_next_population(parents, offspring_per_parent=offspring_per_parent, crossover_per_pair=crossover_per_pair, random_seed=random_seed + generation - 1, lineage=lineage)
         llm_attempts = []
         if llm_client is not None:
-            previous = [
-                {
-                    "pipeline": entry["pipeline"],
-                    "f1_macro": entry["metrics"]["f1_macro"],
-                    "converged": entry["converged"],
-                }
-                for entry in list(measured.values())[-5:]
-            ]
+            previous = build_llm_feedback(list(measured.values()), list(failed.values()))
             proposal_objective = " ".join((
                 objective,
                 "Recent evaluation results:",
                 json.dumps(previous, sort_keys=True),
                 "Suggest a different valid configuration.",
             ))
-            proposals = generate_llm_offspring(
-                llm_client, parents, proposal_objective,
-                **deadline_options,
-            )
+            proposals = generate_llm_offspring(llm_client, parents, proposal_objective, excluded_pipelines=[deepcopy(pipeline) for pipeline in [*[entry["pipeline"] for entry in [*measured.values(), *failed.values()]], *population]], **deadline_options)
 
             lineage_seen = {pipeline_id(item) for item in population}
             for attempt in proposals["attempts"]:
@@ -203,7 +194,11 @@ def run_population_search(
                 identifier = pipeline_id(child)
                 status = (
                     "skipped_duplicate"
-                    if identifier in lineage_seen else "included"
+                    if (
+                        attempt["status"] == "skipped_duplicate"
+                        or identifier in lineage_seen
+                    )
+                    else "included"
                 )
                 lineage.append(build_lineage_event(
                     operator="llm",

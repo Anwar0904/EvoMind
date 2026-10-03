@@ -1732,3 +1732,46 @@ Measured evidence and limitations:
 
 This is a one-dataset, one-seed pilot. It does not establish an LLM benefit
 or generalization. Reserved test rows remain excluded; promotion is disabled.
+
+## Measured feedback and novelty constraints
+
+LLM search feedback includes bounded best converged results, recent
+measurements, and recent failed evaluations, with complete cache counts.
+Non-converged fits remain visible but are excluded from the best-results
+list. Feedback contains pipeline specifications and measured summaries.
+
+`generate_llm_offspring` accepts excluded pipelines. Core search supplies
+both measured and failed caches. The response schema excludes those
+pipelines, current parents, and earlier accepted proposals from the same
+call. Python duplicate checking remains active. Unevaluated mutation
+siblings can still be duplicates during population assembly.
+
+The existing model-call, evaluation, and deadline budgets remain unchanged.
+No automatic retry or fabricated score is introduced.
+
+The controlled repeat retained the original reference and fit controls.
+All three strategies again reached macro F1 of 0.97652219. Recorded model
+calls took 143.90 seconds. This validates execution of the richer guidance,
+not a demonstrated score improvement.
+
+Measured evidence:
+`research/results/llm_feedback_history_pilot_v1.md`.
+
+## LLM novelty and call scheduling
+
+LLM proposal exclusions now include measured and failed caches plus the
+current generation's pipelines. The grid-bounded benchmark client checks
+whether any permitted response remains before starting a provider call.
+
+The client exposes remaining_calls. Offspring generation stops requesting
+proposals when that budget reaches zero; clients without this capability
+retain their existing behavior. Unattempted parents are reported by the
+offspring helper. Provider failures remain recorded as failed attempts.
+
+LLM lineage respects skipped_duplicate proposal status, including
+duplicates known from earlier generations.
+
+The measured pilot and the distinction between its original trace and
+subsequent fixes are documented in
+research/results/llm_novelty_efficiency_pilot_v1.md.
+It showed no best-score improvement and does not establish a speed benefit.

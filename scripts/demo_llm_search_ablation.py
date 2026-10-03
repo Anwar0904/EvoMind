@@ -105,6 +105,7 @@ def main():
     report = {
         "schema_version": "1.0",
         "study": "grid_bounded_llm_search_ablation",
+        "guidance_variant": "best_recent_failures_cache_and_generation_exclusion",
         "dataset": "breast_cancer",
         "outer_split_seed": 42,
         "run_seed": 42,

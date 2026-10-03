@@ -1647,3 +1647,35 @@ this dataset; it does not guarantee convergence on other datasets.
 Existing planner recipes remain unchanged. The 114 reserved test rows
 were excluded, and overlapping development splits do not establish
 statistical significance or generalization. Model promotion remains disabled.
+
+## Random-search baseline
+
+`run_random_search` provides a bounded baseline for comparison with
+mutation-only evolutionary search. It evaluates the supplied reference
+first, then samples unique configurations uniformly without replacement
+from the Cartesian product of the supported mutation choices.
+
+The search remains within the reference model family. Logistic regression
+varies C, numeric scaling, and class_weight while keeping max_iter fixed.
+Random forest varies tree count, depth, leaf size, max_features,
+class_weight, and numeric scaling while keeping random_state fixed.
+Valid reference values outside the standard grids remain available in
+each relevant dimension, matching values retained during mutation.
+
+Sampling and development split seeds are explicit. Each attempted fit,
+including failures and non-convergence, consumes the evaluation budget.
+Failed fits are not retried. Only converged completed fits enter ranking.
+The remaining search time caps each worker timeout; search-space exhaustion
+and time limits can stop execution before the evaluation cap.
+
+Run `python -m scripts.demo_search_baselines` for a real comparison with
+mutation-only evolutionary search. Both receive the same reference,
+development split, feature columns, eight-evaluation cap, per-fit timeout,
+and search timeout. Logistic max_iter is 5000 for this demonstration.
+Reports retain actual counts, controls, full results, and JSON readback.
+
+The demonstrated breast-cancer run used eight evaluations per strategy;
+both achieved validation macro F1 of 0.97652219. This single run does not
+establish a superior strategy. Broader comparisons require multiple
+datasets and search seeds. Reserved test rows remain excluded, and no
+LLM request or model promotion is performed.

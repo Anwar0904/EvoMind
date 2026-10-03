@@ -967,3 +967,38 @@ Run `python -m scripts.demo_assessed_search` for a real bounded search.
 The demo reserves test rows first, assesses and searches development rows
 only, and prints validation performance without scoring the reserved test.
 This demo does not persist its assessment or search result.
+
+## Data Scientist Advisory LLM Reasoning
+
+`reason_about_dataset(client, assessment, ...)` requests structured
+interpretation of a validated deterministic assessment. It preserves
+assessment status and does not execute suggested actions or start search.
+
+The evidence catalog excludes raw rows, class labels, and categorical
+values. It includes measured summaries, column names, risk messages,
+and explicit coverage counts. Column and finding details are capped;
+oversized evidence is rejected before the client call. This is not an
+anonymization guarantee.
+
+Responses must follow the reasoning contract, reference existing evidence
+IDs, and retain the measured equal_counts or unequal_counts class-balance
+state. Unknown references, unsupported actions, invalid JSON, nonfinite
+values, and status changes are rejected.
+
+Every reasoning result sets narrative_review_required to true. Structural
+validation and valid citations do not prove factual accuracy, appropriate
+recommendations, or correct interpretation. Geographic representativeness,
+future distribution changes, and performance benefits require additional
+evidence. LLM output cannot resolve assessment blockers.
+
+The local demo uses Ollama qwen2.5:3b. A real response passed structural
+checks but initially contradicted equal class counts in its narrative.
+Explicit measured class-balance grounding was added. A later concise
+response passed with equal_counts. CPU inference also exceeded a
+120-second timeout; the concise demo completed with a 300-second allowance.
+
+Run:
+python -m scripts.demo_data_scientist_reasoning --model qwen2.5:3b --timeout 300
+
+This implements advisory reasoning. Critic evaluation, review resolution,
+orchestration, and persistence remain separate work.

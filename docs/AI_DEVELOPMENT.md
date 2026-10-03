@@ -942,3 +942,28 @@ risk findings remain visible; the assessment does not execute a search.
 This is the deterministic assessment layer for the Data Scientist Agent.
 LLM reasoning, orchestration, and downstream decision enforcement remain
 separate implementation steps.
+
+## Assessment-Gated Population Search
+
+`run_assessed_population_search(...)` assesses copies of live development
+inputs before calling population search. Search uses the assessment's
+recommended numeric and categorical feature columns.
+
+Blocked and review_required assessments raise AssessmentSearchBlocked
+before search starts. The exception exposes an independent assessment
+report through its assessment attribute. This wrapper currently provides
+no review override.
+
+Eligible calls return assessment and search_result. Existing search
+budgets, LLM options, checkpoint callbacks, and resume inputs are forwarded.
+Underlying search remains responsible for validating its own options and
+resume compatibility.
+
+The cooperative search timeout applies to population search, not the
+preceding assessment. Eligibility does not certify leakage safety.
+Direct calls to run_population_search do not use this assessment gate.
+
+Run `python -m scripts.demo_assessed_search` for a real bounded search.
+The demo reserves test rows first, assesses and searches development rows
+only, and prints validation performance without scoring the reserved test.
+This demo does not persist its assessment or search result.

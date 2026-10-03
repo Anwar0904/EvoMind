@@ -1,3 +1,4 @@
+from jsonschema import Draft202012Validator
 from copy import deepcopy
 import json
 from math import isfinite
@@ -9,6 +10,10 @@ from backend.ml.validation import validate_pipeline
 
 
 class LLMCallBudgetExceeded(RuntimeError):
+    pass
+
+
+class LLMSearchSpaceExhausted(RuntimeError):
     pass
 
 
@@ -41,6 +46,7 @@ class GridBoundedBenchmarkClient:
         self.model_calls = 0
         self.calls = []
         candidates = random_search_candidates(self.reference, random_seed=0)
+        self.allowed_candidates = deepcopy(candidates)
         self.allowed_hashes = {
             memory_record_hash(candidate) for candidate in candidates
         }
@@ -48,6 +54,11 @@ class GridBoundedBenchmarkClient:
             candidate["model"]["hyperparameters"]["C"]
             for candidate in candidates
         })
+
+    @property
+    def remaining_calls(self) -> int:
+        """Return the number of provider calls still available."""
+        return max(0, self.max_calls - self.model_calls)
 
     def _schema(self, schema):
         bounded = deepcopy(schema)
@@ -93,6 +104,22 @@ class GridBoundedBenchmarkClient:
             raise LLMCallBudgetExceeded("Benchmark model-call budget exhausted.")
 
         bounded_schema = self._schema(schema)
+        Draft202012Validator.check_schema(bounded_schema)
+        validator = Draft202012Validator(bounded_schema)
+        if not any(
+            validator.is_valid(candidate)
+            for candidate in self.allowed_candidates
+        ):
+            self.calls.append({
+                "model_called": False,
+                "status": "search_space_exhausted",
+                "prompt_sha256": prompt_hash,
+                "response_sha256": None,
+                "duration_seconds": 0.0,
+            })
+            raise LLMSearchSpaceExhausted(
+                "No allowed unseen benchmark configuration remains."
+            )
         timeout = min(
             self.max_call_seconds,
             timeout_seconds if timeout_seconds is not None

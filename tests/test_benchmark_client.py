@@ -151,5 +151,81 @@ class BenchmarkClientTests(unittest.TestCase):
         self.assertEqual(client.reference["model"]["hyperparameters"]["C"], 0.3)
 
 
+    def test_exhausted_grid_starts_no_provider_call_or_consumes_call_budget(self):
+        from backend.ai.benchmark_client import LLMSearchSpaceExhausted
+        from backend.evolution.random_search import random_search_candidates
+
+        schema = deepcopy(self.schema)
+        schema.setdefault("allOf", []).append({
+            "not": {
+                "enum": random_search_candidates(self.reference, random_seed=0)
+            }
+        })
+        client = self.client(max_calls=1)
+        with self.assertRaises(LLMSearchSpaceExhausted):
+            client.generate("No unseen candidates", schema=schema)
+        self.provider.generate.assert_not_called()
+        self.assertEqual(client.model_calls, 0)
+        self.assertEqual(client.calls[0]["status"], "search_space_exhausted")
+
+        client.generate("Available candidates", schema=self.schema)
+        self.assertEqual(client.model_calls, 1)
+        self.assertEqual(self.provider.generate.call_count, 1)
+
+    def test_one_remaining_grid_candidate_can_still_be_proposed(self):
+        from backend.evolution.random_search import random_search_candidates
+
+        candidates = random_search_candidates(self.reference, random_seed=0)
+        remaining = candidates[-1]
+        schema = deepcopy(self.schema)
+        schema.setdefault("allOf", []).append({
+            "not": {"enum": candidates[:-1]}
+        })
+        original = deepcopy(schema)
+        self.provider.generate.return_value = json.dumps(remaining)
+        client = self.client()
+        response = client.generate("One unseen candidate", schema=schema)
+        self.assertEqual(json.loads(response), remaining)
+        self.assertEqual(client.model_calls, 1)
+        self.assertEqual(schema, original)
+
+    def test_offspring_stops_when_call_budget_is_consumed(self):
+        from copy import deepcopy
+        from backend.evolution.llm_offspring import generate_llm_offspring
+
+        candidate = deepcopy(self.reference)
+        candidate["model"]["hyperparameters"]["C"] = 10.0
+        self.provider.generate.return_value = json.dumps(candidate)
+        client = self.client(max_calls=1)
+
+        result = generate_llm_offspring(
+            client, [self.reference, deepcopy(self.reference)],
+            "Improve validation macro F1",
+        )
+        self.assertEqual(self.provider.generate.call_count, 1)
+        self.assertEqual(client.remaining_calls, 0)
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(len(result["attempts"]), 1)
+        self.assertEqual(result["attempts"][0]["status"], "proposed")
+        self.assertTrue(result["call_budget_exhausted"])
+        self.assertEqual(result["unattempted_count"], 1)
+
+    def test_exhausted_budget_starts_no_offspring_request(self):
+        from backend.evolution.llm_offspring import generate_llm_offspring
+
+        client = self.client(max_calls=1)
+        client.generate("Consume budget", schema=self.schema)
+        result = generate_llm_offspring(
+            client, [self.reference], "Improve validation macro F1",
+        )
+        self.assertEqual(self.provider.generate.call_count, 1)
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(result["attempts"], [])
+        self.assertEqual(result["candidates"], [])
+        self.assertTrue(result["call_budget_exhausted"])
+        self.assertEqual(result["unattempted_count"], 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()

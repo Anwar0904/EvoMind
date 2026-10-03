@@ -47,7 +47,12 @@ def generate_llm_offspring(
     candidates = []
     attempts = []
 
+    budget_exhausted = False
     for index, parent in enumerate(parents):
+        remaining_calls = getattr(client, "remaining_calls", None)
+        if type(remaining_calls) is int and remaining_calls <= 0:
+            budget_exhausted = True
+            break
         proposal_options = {}
         if deadline_at is not None:
             remaining = deadline_at - perf_counter()
@@ -85,6 +90,9 @@ def generate_llm_offspring(
         })
 
     result = {"candidates": candidates, "attempts": attempts}
+    if budget_exhausted:
+        result["call_budget_exhausted"] = True
+        result["unattempted_count"] = len(parents) - len(attempts)
     if deadline_at is not None:
         result["unattempted_count"] = len(parents) - len(attempts)
         result["deadline_exhausted"] = perf_counter() >= deadline_at

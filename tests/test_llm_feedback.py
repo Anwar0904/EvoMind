@@ -172,7 +172,7 @@ class LLMFeedbackTests(unittest.TestCase):
             search, "generate_llm_offspring",
             wraps=generate_llm_offspring,
         ) as proposals:
-            functions[0](
+            result = functions[0](
                 [self.reference], X, y,
                 offspring_per_parent=1, survivor_count=1,
                 max_generations=2, max_evaluations=5,
@@ -181,10 +181,30 @@ class LLMFeedbackTests(unittest.TestCase):
                 timeout_seconds=10, llm_client=self.provider,
             )
         self.assertEqual(proposals.call_count, 2)
+        first = proposals.call_args_list[0]
+        self.assertGreater(len(first.kwargs["excluded_pipelines"]), 1)
+        self.assertIn(self.reference, first.kwargs["excluded_pipelines"])
         second = proposals.call_args_list[1]
         self.assertTrue(second.kwargs["excluded_pipelines"])
         self.assertIn("best_converged", second.args[2])
         self.assertIn("recent_failures", second.args[2])
+        duplicate_events = 0
+        for generation in result["history"]:
+            attempts = [
+                attempt for attempt in generation.get("llm_attempts", [])
+                if "pipeline" in attempt
+            ]
+            events = [
+                event for event in generation.get("lineage", [])
+                if event.get("operator") == "llm"
+            ]
+            self.assertEqual(len(attempts), len(events))
+            for attempt, event in zip(attempts, events):
+                if attempt["status"] == "skipped_duplicate":
+                    duplicate_events += 1
+                    self.assertEqual(event["status"], "skipped_duplicate")
+        self.assertGreater(duplicate_events, 0)
+
 
 
 if __name__ == "__main__":

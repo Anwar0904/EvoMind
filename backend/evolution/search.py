@@ -183,7 +183,7 @@ def run_population_search(
                 json.dumps(previous, sort_keys=True),
                 "Suggest a different valid configuration.",
             ))
-            proposals = generate_llm_offspring(llm_client, parents, proposal_objective, excluded_pipelines=[deepcopy(entry['pipeline']) for entry in [*measured.values(), *failed.values()]], **deadline_options)
+            proposals = generate_llm_offspring(llm_client, parents, proposal_objective, excluded_pipelines=[deepcopy(pipeline) for pipeline in [*[entry["pipeline"] for entry in [*measured.values(), *failed.values()]], *population]], **deadline_options)
 
             lineage_seen = {pipeline_id(item) for item in population}
             for attempt in proposals["attempts"]:
@@ -194,7 +194,11 @@ def run_population_search(
                 identifier = pipeline_id(child)
                 status = (
                     "skipped_duplicate"
-                    if identifier in lineage_seen else "included"
+                    if (
+                        attempt["status"] == "skipped_duplicate"
+                        or identifier in lineage_seen
+                    )
+                    else "included"
                 )
                 lineage.append(build_lineage_event(
                     operator="llm",

@@ -1756,3 +1756,22 @@ not a demonstrated score improvement.
 
 Measured evidence:
 `research/results/llm_feedback_history_pilot_v1.md`.
+
+## LLM novelty and call scheduling
+
+LLM proposal exclusions now include measured and failed caches plus the
+current generation's pipelines. The grid-bounded benchmark client checks
+whether any permitted response remains before starting a provider call.
+
+The client exposes remaining_calls. Offspring generation stops requesting
+proposals when that budget reaches zero; clients without this capability
+retain their existing behavior. Unattempted parents are reported by the
+offspring helper. Provider failures remain recorded as failed attempts.
+
+LLM lineage respects skipped_duplicate proposal status, including
+duplicates known from earlier generations.
+
+The measured pilot and the distinction between its original trace and
+subsequent fixes are documented in
+research/results/llm_novelty_efficiency_pilot_v1.md.
+It showed no best-score improvement and does not establish a speed benefit.

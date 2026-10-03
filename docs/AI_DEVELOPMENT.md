@@ -1094,3 +1094,34 @@ No LLM or model training runs in this workflow. Search-gate integration,
 reasoning discovery, and the complete agent loop remain future work.
 Concurrent callers may publish separate matching records; this workflow
 does not provide single-record deduplication across concurrent requests.
+
+## Memory-Backed Assessment Search Gate
+
+run_assessed_population_search optionally accepts assessment_store,
+dataset_version_id, evaluation_protocol_id, and max_memory_records.
+
+With memory enabled, the gate creates or reuses an exact-context verified
+assessment through assess_with_memory. Search starts only when its status
+is eligible_for_search. Blocked and review-required records prevent search
+even when retrieved from memory.
+
+Successful responses include assessment_memory with the source record ID,
+canonical content hash, created/reused indicator, and retrieval summary.
+Calls without memory retain their existing response structure.
+
+Search controls, checkpoint callbacks, and resume inputs continue to be
+forwarded. Assessment verification occurs before population search and
+outside its active-time budget. A completed assessment remains saved if
+the subsequent search fails.
+
+Run the real demonstration:
+    python -m scripts.demo_memory_backed_search
+
+A real run reused a verified assessment for 455 development rows, completed
+6 evaluations, and reported validation macro F1 of 0.9765221878224974.
+The 114 reserved test rows were not used for assessment or search.
+This is a functional demonstration, not evidence that memory improves accuracy.
+
+The assessment link is currently returned by the wrapper. Persisting it in
+saved search records and checkpoints remains future work.
+Advisory reasoning is not automatically executed or used to override the gate.

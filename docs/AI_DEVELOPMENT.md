@@ -1067,3 +1067,30 @@ It made no LLM request and executed no suggested action.
 This is exact-context retrieval. Similar-dataset retrieval, semantic search,
 automatic reasoning discovery, and agent-loop integration remain future work.
 Retrieved narrative accuracy still requires review.
+
+## Memory-Backed Dataset Assessment
+
+assess_with_memory connects deterministic assessment with verified memory
+retrieval and immutable record storage.
+
+An exact verified match returns the existing assessment record. On a miss,
+the workflow computes an assessment, builds and saves its record, and checks
+readback. The response identifies whether memory was created or reused and
+includes retrieval counts measured before any new publication.
+
+Blocked and review-required decisions remain unchanged on reuse.
+Invalid inputs, corrupt memory, scan-budget exhaustion, and storage failures
+remain visible errors. Returned reports do not share mutable caller inputs.
+
+Run the real-data demonstration:
+    python -m scripts.demo_memory_backed_assessment
+
+The demonstration reserves test rows before assessment. A real run assessed
+455 development rows and reused the same record on its second call, without
+publishing another record. The 114 reserved test rows were not assessed.
+
+Reuse recomputes evidence for verification; no speed improvement is claimed.
+No LLM or model training runs in this workflow. Search-gate integration,
+reasoning discovery, and the complete agent loop remain future work.
+Concurrent callers may publish separate matching records; this workflow
+does not provide single-record deduplication across concurrent requests.

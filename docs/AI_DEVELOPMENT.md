@@ -1421,3 +1421,41 @@ not establish generalization, narrative accuracy, or statistical significance.
 
 This entry point runs one comparison cycle. Adaptive feedback, repeated
 cycles, and integration with evolutionary search remain separate work.
+
+## Critic-guided evolutionary search
+
+`backend/agents/critic_guided_search.py` connects validated comparison
+Critic outcomes to bounded evolutionary population search.
+
+`select_critic_search_parents` validates the review against its comparison
+record. A conclusive candidate advantage selects the candidate pipeline.
+A baseline advantage or no material difference selects the baseline.
+Failed and non-converged comparisons supply no parents. Identical
+selected pipelines are deduplicated. No eligible parents causes rejection.
+
+`run_critic_guided_population_search` verifies the comparison against live
+development inputs before selecting parents. It preserves the reviewed
+validation fraction, random seed, dataset identifier, and protocol identifier.
+The assessment gate supplies the recommended feature columns.
+
+Positive finite time limits and positive integer generation, evaluation,
+offspring, survivor, and memory controls are required. Search runs through
+the existing assessed population-search implementation with explicit
+generation, evaluation, and search-time budgets.
+
+The response includes the source comparison ID and content hash,
+the validated Critic review, selected parents, and assessed search output.
+Promotion remains disabled. This bridge does not persist its response
+or search result and does not request LLM mutations.
+
+Run the real demonstration using a saved comparison:
+
+    python -m scripts.demo_critic_guided_search --record-id <comparison-record-uuid>
+
+The demo reserves test rows before rebuilding development inputs.
+Search and assessment use development data only. Holdout-based parent
+selection does not establish generalization or statistical significance.
+
+This bridge connects one reviewed comparison record to one bounded search.
+Repeated adaptive cycles and durable records linking the search to its
+source comparison remain separate work.

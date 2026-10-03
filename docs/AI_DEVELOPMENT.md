@@ -1623,3 +1623,27 @@ these descriptive summaries do not establish statistical significance or
 generalization. Excluding failed or non-converged fits can bias summaries,
 so inspect coverage alongside scores. Development-based candidate selection
 can retain selection bias. Model promotion remains disabled.
+
+## Controlled scaling convergence study
+
+Run `python -m scripts.demo_scaling_convergence` to compare unscaled and
+standard-scaled logistic regression at prescribed iteration limits of
+500, 5000, and 20000, using development split seeds 17, 23, and 42.
+
+Both pipelines in each pair share C=1.0, null class_weight, and the same
+iteration limit. Each fit has a 30-second timeout. The study runs 18 fits
+and saves the complete finite JSON report with exact readback verification.
+These are prescribed conditions, not automatic retries.
+
+The demonstrated run on 455 breast-cancer development rows produced:
+- 500 iterations: zero converged pairs; all three unscaled fits failed
+  to converge, so summary statistics were null.
+- 5000 iterations: all three pairs converged; mean scaling macro F1
+  delta was 0.03121823, with sample standard deviation 0.03039091.
+- 20000 iterations: all three pairs converged with the same summary.
+
+This supports using 5000 iterations for subsequent controlled studies on
+this dataset; it does not guarantee convergence on other datasets.
+Existing planner recipes remain unchanged. The 114 reserved test rows
+were excluded, and overlapping development splits do not establish
+statistical significance or generalization. Model promotion remains disabled.

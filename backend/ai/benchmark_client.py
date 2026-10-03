@@ -1,0 +1,147 @@
+from copy import deepcopy
+import json
+from math import isfinite
+from time import perf_counter
+
+from backend.agents.comparison_execution import memory_record_hash
+from backend.evolution.random_search import random_search_candidates
+from backend.ml.validation import validate_pipeline
+
+
+class LLMCallBudgetExceeded(RuntimeError):
+    pass
+
+
+class GridBoundedBenchmarkClient:
+    """Constrain benchmark proposals and record actual model-call cost."""
+
+    def __init__(
+        self, client, reference: dict, *,
+        max_calls: int = 2, max_call_seconds: float = 300,
+    ):
+        if not callable(getattr(client, "generate", None)):
+            raise ValueError("The client must provide generate.")
+        if type(max_calls) is not int or not 1 <= max_calls <= 10:
+            raise ValueError("max_calls must be an integer from 1 to 10.")
+        if (
+            isinstance(max_call_seconds, bool)
+            or not isinstance(max_call_seconds, (int, float))
+            or not isfinite(max_call_seconds) or max_call_seconds <= 0
+        ):
+            raise ValueError("max_call_seconds must be positive and finite.")
+        if validate_pipeline(reference):
+            raise ValueError("Invalid reference pipeline.")
+        if reference["model"]["name"] != "logistic_regression":
+            raise ValueError("This ablation requires a logistic regression reference.")
+
+        self.client = client
+        self.reference = deepcopy(reference)
+        self.max_calls = max_calls
+        self.max_call_seconds = max_call_seconds
+        self.model_calls = 0
+        self.calls = []
+        candidates = random_search_candidates(self.reference, random_seed=0)
+        self.allowed_hashes = {
+            memory_record_hash(candidate) for candidate in candidates
+        }
+        self.strengths = sorted({
+            candidate["model"]["hyperparameters"]["C"]
+            for candidate in candidates
+        })
+
+    def _schema(self, schema):
+        bounded = deepcopy(schema)
+        model = bounded["properties"]["model"]
+        if "oneOf" in model:
+            choices = [
+                branch for branch in model["oneOf"]
+                if branch.get("properties", {}).get("name", {}).get("const")
+                == "logistic_regression"
+            ]
+            if len(choices) != 1:
+                raise ValueError("Expected one logistic regression schema branch.")
+            model = deepcopy(choices[0])
+            bounded["properties"]["model"] = model
+        parameters = model["properties"]["hyperparameters"]["properties"]
+        parameters["C"]["enum"] = list(self.strengths)
+        parameters["max_iter"]["const"] = (
+            self.reference["model"]["hyperparameters"]["max_iter"]
+        )
+        return bounded
+
+    def generate(self, prompt, *, schema=None, timeout_seconds=None):
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("A nonempty prompt is required.")
+        if not isinstance(schema, dict):
+            raise ValueError("A pipeline response schema is required.")
+        if timeout_seconds is not None and (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not isfinite(timeout_seconds) or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be positive and finite.")
+
+        prompt_hash = memory_record_hash(prompt)
+        if self.model_calls >= self.max_calls:
+            self.calls.append({
+                "model_called": False,
+                "status": "call_budget_exhausted",
+                "prompt_sha256": prompt_hash,
+                "response_sha256": None,
+                "duration_seconds": 0.0,
+            })
+            raise LLMCallBudgetExceeded("Benchmark model-call budget exhausted.")
+
+        bounded_schema = self._schema(schema)
+        timeout = min(
+            self.max_call_seconds,
+            timeout_seconds if timeout_seconds is not None
+            else self.max_call_seconds,
+        )
+        constrained_prompt = (
+            prompt
+            + "\nBenchmark controls: keep logistic regression, all imputation "
+            + "and categorical settings, and max_iter="
+            + str(self.reference["model"]["hyperparameters"]["max_iter"])
+            + ". Change only numeric scaling, C, or class_weight. "
+            + "Allowed C values: " + json.dumps(self.strengths)
+            + ". Return only a complete JSON pipeline."
+        )
+        started = perf_counter()
+        self.model_calls += 1
+        response_hash = None
+        try:
+            response = self.client.generate(
+                constrained_prompt, schema=bounded_schema,
+                timeout_seconds=timeout,
+            )
+            if not isinstance(response, str):
+                raise ValueError("The model response must be a JSON string.")
+            response_hash = memory_record_hash(response)
+            candidate = json.loads(response)
+            if (
+                validate_pipeline(candidate)
+                or memory_record_hash(candidate) not in self.allowed_hashes
+            ):
+                raise ValueError("The proposal is outside the benchmark grid.")
+        except Exception as exc:
+            self.calls.append({
+                "model_called": True,
+                "status": "failed_or_rejected",
+                "error_type": type(exc).__name__,
+                "prompt_sha256": prompt_hash,
+                "response_sha256": response_hash,
+                "duration_seconds": perf_counter() - started,
+                "timeout_seconds": timeout,
+            })
+            raise
+
+        self.calls.append({
+            "model_called": True,
+            "status": "valid_grid_proposal",
+            "prompt_sha256": prompt_hash,
+            "response_sha256": response_hash,
+            "duration_seconds": perf_counter() - started,
+            "timeout_seconds": timeout,
+        })
+        return response

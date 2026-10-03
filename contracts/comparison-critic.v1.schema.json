@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EvoMind Comparison Critic Review v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "agent",
+    "source_comparison",
+    "minimum_absolute_delta",
+    "primary_metric",
+    "reviews",
+    "review_required",
+    "promotion_allowed",
+    "generalization_assessment",
+    "leakage_assessment",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "agent": {
+      "const": "critic"
+    },
+    "source_comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_id",
+        "sha256"
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "minimum_absolute_delta": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "primary_metric": {
+      "const": "f1_macro"
+    },
+    "reviews": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hypothesis_id",
+          "comparison",
+          "outcome",
+          "baseline_f1_macro",
+          "candidate_f1_macro",
+          "f1_macro_delta",
+          "baseline_converged",
+          "candidate_converged",
+          "reason"
+        ],
+        "properties": {
+          "hypothesis_id": {
+            "type": "string",
+            "pattern": "^H[1-3]$"
+          },
+          "comparison": {
+            "enum": [
+              "logistic_regression_vs_random_forest",
+              "standard_scaling_vs_no_scaling",
+              "class_weight_none_vs_balanced"
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "inconclusive_failure",
+              "inconclusive_nonconvergence",
+              "candidate_better_on_holdout",
+              "baseline_better_on_holdout",
+              "no_material_difference"
+            ]
+          },
+          "baseline_f1_macro": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "candidate_f1_macro": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "f1_macro_delta": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -1,
+            "maximum": 1
+          },
+          "baseline_converged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "candidate_converged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "review_required": {
+      "const": true
+    },
+    "promotion_allowed": {
+      "const": false
+    },
+    "generalization_assessment": {
+      "const": "not_established"
+    },
+    "leakage_assessment": {
+      "const": "not_certified"
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

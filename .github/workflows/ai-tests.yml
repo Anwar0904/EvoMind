@@ -15,6 +15,7 @@ on:
       - requirements-ci.txt
       - pytest.ini
       - '.github/workflows/ai-tests.yml'
+
   pull_request:
     branches:
       - develop
@@ -28,6 +29,7 @@ on:
       - requirements-ci.txt
       - pytest.ini
       - '.github/workflows/ai-tests.yml'
+
   workflow_dispatch:
 
 permissions:
@@ -38,10 +40,12 @@ jobs:
     name: Python 3.13 on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+
     env:
       DATABASE_URL: postgresql+psycopg://evomind_ci:ci_only@127.0.0.1:5432/evomind_ci
 
@@ -49,6 +53,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -56,8 +61,10 @@ jobs:
           cache-dependency-path: |
             requirements-ai.txt
             requirements-web.txt
-      - name: Install backend dependencies
+
+      - name: Install AI and backend dependencies
         run: python -m pip install -r requirements-ai.txt -r requirements-web.txt
+
       - name: Run AI unit tests
         run: python -m unittest discover -s tests -q
 
@@ -65,8 +72,10 @@ jobs:
     name: Web tests with PostgreSQL
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     env:
       DATABASE_URL: postgresql+psycopg://evomind_ci:ci_only@127.0.0.1:5432/evomind_ci
+
     services:
       postgres:
         image: postgres:16
@@ -86,6 +95,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -93,7 +103,9 @@ jobs:
           cache-dependency-path: |
             requirements-web.txt
             requirements-ci.txt
+
       - name: Install web test dependencies
         run: python -m pip install -r requirements-web.txt -r requirements-ci.txt
+
       - name: Run database and API tests
         run: python -m pytest tests/test_database.py tests/test_health_api.py -q

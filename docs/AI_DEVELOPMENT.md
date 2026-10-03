@@ -1775,3 +1775,23 @@ The measured pilot and the distinction between its original trace and
 subsequent fixes are documented in
 research/results/llm_novelty_efficiency_pilot_v1.md.
 It showed no best-score improvement and does not establish a speed benefit.
+
+## Multidataset LLM search ablation
+
+scripts/benchmark_llm_search_ablation.py compares random, mutation-only,
+and LLM-guided search using declared per-case and whole-study fit/call caps.
+Every dataset/seed assessment is checked before any search starts.
+Duplicate preparation reuses the existing explicit benchmark policy.
+
+Each case saves full strategy results and provider-call records.
+Paired summaries remain separate by dataset and baseline.
+Reserved test rows remain outside search and evaluation.
+
+The measured pilot completed 216 fits and 18 provider calls.
+Its LLM-guided arm won once against random search and twice against
+mutation-only search. The breast-cancer seed-17 winner was a mutation of
+the reference, rather than either LLM proposal. Arm-level performance
+must therefore be distinguished from direct proposal attribution.
+
+See research/results/multidataset_llm_ablation_pilot_v1.md for scores,
+cost, provenance, reproduction, and limitations.

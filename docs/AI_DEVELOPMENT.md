@@ -1590,3 +1590,36 @@ Run `python -m scripts.demo_multimodel_planning` to execute, persist, and
 verify all three comparisons from a forest reference. Reserved test rows
 remain outside assessment and execution. Non-converged fits require review,
 and the adaptive Supervisor continues to prohibit model promotion.
+
+## Repeated development comparison evaluation
+
+`evaluate_repeated_comparisons` evaluates fixed planned pipelines across
+two to ten unique development split seeds. It validates the source plan,
+checks the live assessment, and checks every requested split's eligibility
+before starting workers. Requests exceeding the whole evaluation budget
+are rejected without partial execution. The maximum budget is 60 fits.
+
+Each pair uses the same split seed, selected columns, validation fraction,
+and timeout. Pipeline parameters, including random forest random_state,
+remain fixed across splits. Worker failures are recorded without retries;
+later pairs continue within the declared budget.
+
+Reports preserve per-seed metrics, convergence warnings, failures, counts,
+the source plan and its hash, and the live development fingerprint.
+Summaries include only pairs where both fits converged. They report mean
+scores, paired mean delta, sample standard deviation when at least two
+pairs qualify, delta range, and directional win/tie counts. Missing usable
+pairs produce null statistics rather than fabricated scores.
+
+Run `python -m scripts.demo_repeated_comparison_evaluation` for all three
+forest-reference comparisons on seeds 17, 23, and 42, requiring 18 fits.
+The demo writes finite JSON under
+`artifacts/evaluations/repeated_comparisons` and checks exact JSON readback.
+This readback checks serialization; it does not authenticate execution or
+provide a domain-validated immutable memory record.
+
+Reserved test rows remain excluded. Overlapping holdouts are dependent;
+these descriptive summaries do not establish statistical significance or
+generalization. Excluding failed or non-converged fits can bias summaries,
+so inspect coverage alongside scores. Development-based candidate selection
+can retain selection bias. Model promotion remains disabled.

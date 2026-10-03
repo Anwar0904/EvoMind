@@ -1310,3 +1310,41 @@ evaluations of hand-authored hypotheses on 455 development rows.
 The 114 reserved test rows remain outside assessment and execution.
 The demonstrated unscaled logistic regression reaches its iteration
 limit; its scaling comparison therefore requires convergence review.
+
+## Persisted Controlled Comparison Records
+
+`backend/memory/comparison_records.py` provides build, validate, save,
+load, and live verification helpers for records following
+`contracts/comparison-record.v1.schema.json`.
+
+Records contain independent snapshots of the assessment, research
+hypotheses, reference pipeline, comparison plan, and execution result.
+They include a canonical UUID, timezone-aware creation timestamp,
+dataset version label, and evaluation protocol label.
+
+Validation reconstructs the expected plan and checks source hashes,
+execution settings, comparison ordering, fingerprint dimensions,
+evaluation counts, diagnostic states, and exact macro F1 deltas.
+Completed, non-converged, and failed evaluations remain distinguishable.
+Incomplete pairs require null deltas; failed evaluations cannot carry
+fabricated metrics or convergence flags.
+
+The builder verifies the execution fingerprint against supplied live
+development inputs and recomputes their assessment.
+`verify_comparison_record` repeats those checks when live inputs are
+available. Loading validates internal consistency without fitting models.
+
+Saving uses LocalMemoryStore's immutable publication: an existing record
+ID cannot be replaced. The execution demo saves under
+`artifacts/memory/comparisons`, reads through a fresh store instance,
+and verifies the loaded record against development inputs.
+
+These checks establish consistency and input identity, not authenticity
+of execution or statistical significance. Dataset and protocol labels
+are caller-supplied metadata. Records do not include a runtime environment
+snapshot, code provenance, model promotion, or Critic decisions.
+Research rationale still requires factual review.
+
+Run `python -m scripts.demo_comparison_execution` for real evaluations
+and verified persistence. Reserved test rows remain outside assessment
+and comparison execution.

@@ -9,6 +9,11 @@ from uuid import UUID, uuid4
 from jsonschema import Draft202012Validator, FormatChecker
 
 from backend.evolution.storage import LocalSearchStore
+from backend.memory.assessment_records import (
+    load_assessment_record,
+    memory_record_hash,
+)
+from backend.memory.storage import LocalMemoryStore
 
 
 SCHEMA_PATH = (
@@ -88,6 +93,7 @@ def build_search_record(
     evaluation_protocol_id: str,
     configuration: dict,
     search_id: str | None = None,
+    assessment_reference: dict | None = None,
 ) -> dict:
     """Build an independent, versioned snapshot of a returned search."""
     record = {
@@ -99,11 +105,143 @@ def build_search_record(
         "configuration": deepcopy(configuration),
         "result": deepcopy(result),
     }
+    if assessment_reference is not None:
+        record["assessment_reference"] = deepcopy(assessment_reference)
     validate_search_record(record)
     return record
 
 
-def save_search_record(record: dict, store: LocalSearchStore) -> Path:
-    """Validate a record before publishing it to local storage."""
+def save_search_record(
+    record: dict,
+    store: LocalSearchStore,
+    *,
+    assessment_store: LocalMemoryStore | None = None,
+) -> Path:
+    """Validate a record and any assessment source before publication."""
+    snapshot = deepcopy(record)
+    validate_search_record(snapshot)
+    if "assessment_reference" in snapshot:
+        if assessment_store is None:
+            raise ValueError("Linked searches require an assessment_store.")
+        validate_search_assessment(snapshot, assessment_store)
+    return store.save(snapshot)
+
+
+def validate_search_assessment(
+    record: dict,
+    assessment_store: LocalMemoryStore,
+) -> dict:
+    """Verify the saved assessment supporting a linked search."""
     validate_search_record(record)
-    return store.save(record)
+    reference = record.get("assessment_reference")
+    if reference is None:
+        raise ValueError("Search record has no assessment_reference.")
+
+    source = load_assessment_record(reference["record_id"], assessment_store)
+    if reference["sha256"] != memory_record_hash(source):
+        raise ValueError("Search assessment source hash does not match.")
+
+    assessment = source["assessment"]
+    if assessment["status"] != "eligible_for_search":
+        raise ValueError("Search source assessment must be eligible_for_search.")
+
+    for name in ("dataset_version_id", "evaluation_protocol_id"):
+        if record[name] != source[name]:
+            raise ValueError(f"Search assessment metadata differs: {name}")
+
+    configuration = record["configuration"]
+    recommendations = assessment["feature_recommendations"]
+    expected = {
+        "numeric_columns": recommendations["numeric_columns"],
+        "categorical_columns": recommendations["categorical_columns"],
+        "validation_fraction": assessment["split_check"]["validation_fraction"],
+        "random_seed": assessment["split_check"]["random_seed"],
+    }
+    for name, value in expected.items():
+        if name not in configuration:
+            raise ValueError(f"Linked search requires setting: {name}")
+        if memory_record_hash({"value": configuration[name]}) != memory_record_hash(
+            {"value": value}
+        ):
+            raise ValueError(f"Search assessment setting differs: {name}")
+
+    fingerprints = configuration.get("data_fingerprints")
+    if not isinstance(fingerprints, dict):
+        raise ValueError("Linked search requires development fingerprint.")
+    if memory_record_hash(
+        {"value": fingerprints.get("development")}
+    ) != memory_record_hash({"value": source["data_fingerprint"]}):
+        raise ValueError("Search development fingerprint differs from assessment.")
+
+    return deepcopy(source)
+
+
+def build_assessed_search_record(
+    response: dict,
+    *,
+    configuration: dict,
+    assessment_store: LocalMemoryStore,
+    search_id: str | None = None,
+) -> dict:
+    """Build a linked record from a memory-backed search response."""
+    if not isinstance(response, dict):
+        raise ValueError("Assessed search response must be a dictionary.")
+    memory = response.get("assessment_memory")
+    if not isinstance(memory, dict):
+        raise ValueError("Search response requires assessment_memory.")
+    if "record_id" not in memory or "sha256" not in memory:
+        raise ValueError("Search response requires assessment identity and hash.")
+
+    source = load_assessment_record(memory["record_id"], assessment_store)
+    if memory["sha256"] != memory_record_hash(source):
+        raise ValueError("Search response assessment hash does not match.")
+    if memory_record_hash(response.get("assessment")) != memory_record_hash(
+        source["assessment"]
+    ):
+        raise ValueError("Search response assessment differs from its source.")
+
+    if not isinstance(configuration, dict):
+        raise ValueError("Search configuration must be a dictionary.")
+    saved_configuration = deepcopy(configuration)
+    fingerprints = saved_configuration.setdefault("data_fingerprints", {})
+    if not isinstance(fingerprints, dict):
+        raise ValueError("data_fingerprints must be a dictionary.")
+    if (
+        "development" in fingerprints
+        and memory_record_hash(fingerprints["development"])
+        != memory_record_hash(source["data_fingerprint"])
+    ):
+        raise ValueError("Supplied development fingerprint differs from assessment.")
+    fingerprints["development"] = deepcopy(source["data_fingerprint"])
+
+    if "search_result" not in response:
+        raise ValueError("Assessed search response requires search_result.")
+    record = build_search_record(
+        response["search_result"],
+        dataset_version_id=source["dataset_version_id"],
+        evaluation_protocol_id=source["evaluation_protocol_id"],
+        configuration=saved_configuration,
+        search_id=search_id,
+        assessment_reference={
+            "record_id": source["record_id"],
+            "sha256": memory["sha256"],
+        },
+    )
+    validate_search_assessment(record, assessment_store)
+    return record
+
+
+def load_search_record(
+    search_id: str,
+    store: LocalSearchStore,
+    *,
+    assessment_store: LocalMemoryStore | None = None,
+) -> dict:
+    """Load a validated search and verify any linked assessment."""
+    record = store.load(search_id)
+    validate_search_record(record)
+    if "assessment_reference" in record:
+        if assessment_store is None:
+            raise ValueError("Linked searches require an assessment_store.")
+        validate_search_assessment(record, assessment_store)
+    return record

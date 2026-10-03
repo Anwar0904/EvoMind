@@ -1122,6 +1122,42 @@ A real run reused a verified assessment for 455 development rows, completed
 The 114 reserved test rows were not used for assessment or search.
 This is a functional demonstration, not evidence that memory improves accuracy.
 
-The assessment link is currently returned by the wrapper. Persisting it in
-saved search records and checkpoints remains future work.
+The assessment link is returned by the wrapper and can be persisted through
+build_assessed_search_record. Checkpoint linkage remains future work.
 Advisory reasoning is not automatically executed or used to override the gate.
+
+## Saved Search Assessment Provenance
+
+Search records optionally include assessment_reference containing the saved
+assessment record ID and canonical SHA-256 content hash. Older records without
+this field remain valid.
+
+build_assessed_search_record builds a linked search from a memory-backed gate
+response. It verifies the response assessment and source hash, derives dataset
+and protocol metadata from the source, and records its development fingerprint.
+Conflicting supplied fingerprints are rejected.
+
+Linked searches require matching selected feature lists, validation fraction,
+random seed, and development fingerprint. The source must be eligible_for_search.
+
+save_search_record requires an assessment store for linked records and verifies
+the source before publication. load_search_record validates saved searches and
+verifies linked sources on readback. Missing or changed sources raise errors.
+
+Run the real saved-search demonstration:
+    python -m scripts.demo_memory_backed_search
+
+A real search completed 6 evaluations, saved its assessment reference, and
+verified the complete record on readback. The 114 reserved test rows stayed
+outside assessment and search.
+
+Structural search validation alone does not resolve external references.
+Direct LocalSearchStore operations remain low-level storage operations; callers
+should use the validated save/load helpers when assessment provenance matters.
+
+Hashes establish content consistency, not authorship or proof of execution.
+Configuration remains caller supplied; verification checks the assessment-
+related settings, not every search-control value against execution.
+Historical linkage verification does not require the current runtime to match
+the assessment environment. Live reuse performs that separate runtime check.
+Assessment references are not yet carried into checkpoints.

@@ -1459,3 +1459,35 @@ selection does not establish generalization or statistical significance.
 This bridge connects one reviewed comparison record to one bounded search.
 Repeated adaptive cycles and durable records linking the search to its
 source comparison remain separate work.
+
+## Persisted Critic-guided search provenance
+
+`backend/evolution/critic_provenance.py` builds, saves, and loads
+assessment-linked search records with verified comparison and Critic guidance.
+
+The search configuration contains `critic_guidance`: the source comparison
+ID and content hash, the Critic review, and the selected initial parents.
+The existing search-record schema and assessment reference remain unchanged.
+
+Validation loads both persisted sources and checks assessment content,
+dataset and protocol identifiers, development fingerprint, reviewed settings,
+Critic consistency, parent selection, and first-generation parents.
+Recorded generation and evaluation totals must remain within their budgets.
+
+Use `build_critic_guided_search_record`,
+`save_critic_guided_search_record`, and `load_critic_guided_search_record`
+with both an assessment store and a comparison store. Loading reverifies
+the source links, so missing or changed sources cause rejection.
+
+These specialized helpers enforce Critic provenance. Generic search-record
+helpers do not verify the additional comparison and Critic guidance.
+Content hashes check consistency and do not authenticate model execution.
+
+The real Critic-guided search demo now saves its search and verifies all
+source links on readback:
+
+    python -m scripts.demo_critic_guided_search --record-id <comparison-record-uuid>
+
+The search bridge itself still returns an in-memory response; persistence
+is explicitly performed by the demo or its caller. Reserved test rows
+remain excluded, and model promotion remains disabled.

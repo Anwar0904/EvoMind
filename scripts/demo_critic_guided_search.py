@@ -7,6 +7,12 @@ from sklearn.model_selection import train_test_split
 from backend.agents.critic import critique_comparison_record
 from backend.agents.critic_guided_search import run_critic_guided_population_search
 from backend.memory.comparison_records import load_comparison_record
+from backend.evolution.critic_provenance import (
+    build_critic_guided_search_record,
+    load_critic_guided_search_record,
+    save_critic_guided_search_record,
+)
+from backend.evolution.storage import LocalSearchStore
 from backend.memory.storage import LocalMemoryStore
 
 
@@ -47,6 +53,42 @@ def main():
         search_timeout_seconds=120,
     )
 
+    assessments = LocalMemoryStore(ROOT / "artifacts/memory/assessments")
+    comparisons = LocalMemoryStore(ROOT / "artifacts/memory/comparisons")
+    searches = LocalSearchStore(ROOT / "artifacts/searches")
+    configuration = {
+        **record["plan"]["settings"],
+        "offspring_per_parent": 1,
+        "survivor_count": 1,
+        "max_generations": 2,
+        "max_evaluations": 6,
+        "timeout_seconds": 30,
+        "search_timeout_seconds": 120,
+        "llm_enabled": False,
+    }
+    saved_record = build_critic_guided_search_record(
+        output,
+        configuration=configuration,
+        assessment_store=assessments,
+        comparison_store=comparisons,
+    )
+    saved_path = save_critic_guided_search_record(
+        saved_record,
+        searches,
+        assessment_store=assessments,
+        comparison_store=comparisons,
+    )
+    loaded = load_critic_guided_search_record(
+        saved_record["search_id"],
+        searches,
+        assessment_store=assessments,
+        comparison_store=comparisons,
+    )
+    assert loaded == saved_record
+    print("Search ID:", loaded["search_id"])
+    print("Saved search:", saved_path)
+    print("PASS: saved search assessment, comparison, and Critic links verified")
+
     response = output["assessed_search"]
     result = response["search_result"]
     assert result["total_evaluations"] <= 6
@@ -68,7 +110,7 @@ def main():
     print("Promotion allowed:", output["promotion_allowed"])
     print("PASS: verified Critic feedback supplied parents for bounded real search")
     print("Reserved test rows were not assessed or used for search.")
-    print("No LLM request was made; search results were not persisted by this demo.")
+    print("No LLM request was made; the search was saved and verified on readback.")
 
 
 if __name__ == "__main__":

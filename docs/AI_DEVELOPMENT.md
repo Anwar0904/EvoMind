@@ -1002,3 +1002,38 @@ python -m scripts.demo_data_scientist_reasoning --model qwen2.5:3b --timeout 300
 
 This implements advisory reasoning. Critic evaluation, review resolution,
 orchestration, and persistence remain separate work.
+
+## Assessment and Advisory Reasoning Memory
+
+LocalMemoryStore publishes complete JSON records without replacing an
+existing record ID and cleans temporary files after publication failures.
+
+Assessment records preserve the deterministic report, development-data
+fingerprint, runtime environment, dataset version, and evaluation protocol.
+Building a record recomputes the assessment against the supplied data.
+verify_assessment_record checks the current environment, fingerprint,
+and recomputed assessment before reuse with live inputs.
+
+Reasoning records preserve advisory output and bounded evidence, linked
+to the exact assessment record ID and canonical SHA-256 content hash.
+Saving and loading require the persisted source assessment.
+Validation checks the source hash, assessment status, exact evidence,
+structured class balance, and evidence references.
+narrative_review_required must remain true.
+
+Run the real demonstration:
+    python -m scripts.demo_assessment_memory --model qwen2.5:3b --timeout 300
+
+Records are stored under artifacts/memory/assessments and
+artifacts/memory/reasoning. The assessment is saved before requesting
+reasoning and remains available if the LLM request fails.
+
+A real Ollama run saved both records and verified their linkage on readback.
+This demonstrates persistence and structural consistency, not narrative
+accuracy or improved model performance. Suggested actions are not executed.
+
+Hashes detect changes relative to linked content; they do not authenticate
+authors or prevent coordinated editing of local files.
+Assessment metadata labels are caller supplied. Records do not yet capture
+the LLM model digest, generation settings, or complete prompt.
+Semantic retrieval and full agent-loop integration remain future work.

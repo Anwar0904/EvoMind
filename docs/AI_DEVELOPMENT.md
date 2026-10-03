@@ -1679,3 +1679,28 @@ both achieved validation macro F1 of 0.97652219. This single run does not
 establish a superior strategy. Broader comparisons require multiple
 datasets and search seeds. Reserved test rows remain excluded, and no
 LLM request or model promotion is performed.
+
+## Multidataset search baseline benchmark
+
+`python -m scripts.benchmark_search_baselines` compares random and
+mutation-only evolutionary search across numeric datasets and joint
+split/search seeds. Every assessment is preflighted before fitting.
+The benchmark checks the whole evaluation cap, saves each completed
+paired case, and reports actual counts and paired coverage.
+
+The default duplicate policy preserves rows for assessment review.
+The explicit `--duplicate-policy unique_features` variant rejects
+conflicting duplicate labels and removes repeated feature rows before
+the outer split. Original and retained counts are recorded; this
+dataset transformation must be disclosed.
+
+Run:
+
+    python -m scripts.benchmark_search_baselines --datasets iris wine breast_cancer --seeds 17 23 42 --max-evaluations 8 --total-max-evaluations 144 --duplicate-policy unique_features
+
+Measured results and limitations:
+`research/results/search_baseline_pilot_v1.md`.
+
+All 144 fits were used. Random search won two paired runs; seven tied.
+Mutation-only evolution showed no observed advantage in this pilot.
+No LLM-guided strategy was evaluated. Reserved test rows remained excluded.

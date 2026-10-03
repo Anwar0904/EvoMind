@@ -1533,3 +1533,35 @@ A completed workflow does not establish generalization or significance.
 
 This implements one complete research-to-search pass. Repeated adaptive
 feedback cycles remain separate work.
+
+## Adaptive Supervisor cycles
+
+`backend/agents/adaptive_supervisor.py` repeats the persisted research-to-search
+workflow with a shared evaluation budget, cycle limit, and patience stopping.
+
+Each cycle reserves a comparison budget and limits search to the remaining
+evaluation allocation. Actual evaluations are counted cumulatively.
+
+Measured validation macro F1 and model family inform the next research
+objective. The best converged pipeline is retained. The best logistic
+regression survivor updates the planning reference; random forest champions
+remain tracked separately because planning requires a logistic reference.
+
+The first search establishes the observed baseline. Subsequent cycles reset
+patience only when improvement strictly exceeds `minimum_improvement`.
+Stopping includes patience, cycle limit, exhausted or insufficient budget,
+and inconclusive comparisons. Errors propagate without silent retry.
+
+Cycle comparison and search records are persisted and verified. The adaptive
+summary is returned in memory. Promotion remains disabled.
+
+Run:
+
+    python -m scripts.demo_adaptive_supervisor --model qwen2.5:3b --timeout 300
+
+The real demonstration completed two cycles using ten of twelve evaluations
+and stopped on patience. Reserved test rows remained unused.
+
+Repeated selection on one holdout can overfit validation data. These results
+do not establish generalization or significance. Research narratives require
+factual review.

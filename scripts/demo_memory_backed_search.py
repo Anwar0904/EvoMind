@@ -11,6 +11,12 @@ from backend.memory.assessment_records import (
     memory_record_hash,
 )
 from backend.memory.storage import LocalMemoryStore
+from backend.evolution.records import (
+    build_assessed_search_record,
+    load_search_record,
+    save_search_record,
+)
+from backend.evolution.storage import LocalSearchStore
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +74,39 @@ def main():
         raise RuntimeError("Search assessment differs from its saved source.")
 
     result = response["search_result"]
+    recommendations = response["assessment"]["feature_recommendations"]
+    configuration = {
+        "offspring_per_parent": 2,
+        "survivor_count": 2,
+        "max_generations": 2,
+        "timeout_seconds": 30,
+        "max_evaluations": 6,
+        "search_timeout_seconds": 120,
+        "numeric_columns": list(recommendations["numeric_columns"]),
+        "categorical_columns": list(recommendations["categorical_columns"]),
+        "validation_fraction": context["validation_fraction"],
+        "random_seed": context["random_seed"],
+    }
+    record = build_assessed_search_record(
+        response,
+        configuration=configuration,
+        assessment_store=store,
+    )
+    search_store = LocalSearchStore(ROOT / "artifacts/searches")
+    saved_path = save_search_record(
+        record, search_store, assessment_store=store
+    )
+    loaded = load_search_record(
+        record["search_id"],
+        LocalSearchStore(search_store.root),
+        assessment_store=LocalMemoryStore(store.root),
+    )
+    if loaded != record:
+        raise RuntimeError("Linked search did not read back correctly.")
+
+    print("Search ID:", record["search_id"])
+    print("Saved search:", saved_path)
+    print("PASS: saved search assessment provenance verified on readback")
     print("Development rows:", len(X_development))
     print("Reserved test rows:", len(X_test))
     print("Assessment memory:", link["memory_source"])

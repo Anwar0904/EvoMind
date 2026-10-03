@@ -1,3 +1,4 @@
+from backend.evolution.llm_feedback import NoveltyConstrainedClient
 from math import isfinite
 from time import perf_counter
 import json
@@ -14,6 +15,7 @@ def generate_llm_offspring(
     objective: str,
     *,
     deadline_at: float | None = None,
+    excluded_pipelines: list[dict] | None = None,
 ) -> dict:
     """Request one LLM offspring per parent and record each attempt."""
     if not parents:
@@ -31,9 +33,16 @@ def generate_llm_offspring(
     ):
         raise ValueError("deadline_at must be a finite number.")
 
+    excluded = [] if excluded_pipelines is None else deepcopy(excluded_pipelines)
+    if (
+        not isinstance(excluded, list)
+        or any(validate_pipeline(pipeline) for pipeline in excluded)
+    ):
+        raise ValueError("Excluded pipelines must be a list of valid pipelines.")
+    known = deepcopy(excluded) + deepcopy(parents)
     seen = {
-        json.dumps(parent, sort_keys=True, allow_nan=False)
-        for parent in parents
+        json.dumps(pipeline, sort_keys=True, allow_nan=False)
+        for pipeline in known
     }
     candidates = []
     attempts = []
@@ -48,7 +57,8 @@ def generate_llm_offspring(
 
         try:
             candidate = propose_pipeline(
-                client, parent, objective, **proposal_options
+                NoveltyConstrainedClient(client, known),
+                parent, objective, **proposal_options
             )
             key = json.dumps(candidate, sort_keys=True, allow_nan=False)
         except Exception as exc:
@@ -65,6 +75,7 @@ def generate_llm_offspring(
         else:
             seen.add(key)
             candidates.append(deepcopy(candidate))
+            known.append(deepcopy(candidate))
             status = "proposed"
 
         attempts.append({

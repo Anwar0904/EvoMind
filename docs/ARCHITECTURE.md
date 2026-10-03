@@ -62,3 +62,51 @@ LLMs cannot execute arbitrary Python or shell commands.
 - Heavy experiments may run on remote compute.
 - Ollama is one optional provider behind an LLM interface.
 - Never commit secrets, local datasets, or generated model artifacts.
+
+## Web/System Persistence Layer
+Next.js
+   ↓
+FastAPI
+   ↓
+SQLAlchemy
+   ↓
+Psycopg
+   ↓
+PostgreSQL
+
+## Authentication Flow
+
+Browser
+  ↓
+POST /api/v1/auth/login
+  ↓
+FastAPI
+  ↓
+Auth Service
+  ↓
+PostgreSQL User
+  ↓
+Argon2 password verification
+  ↓
+JWT issued
+  ↓
+HttpOnly cookie
+  ↓
+Protected requests
+  ↓
+get_current_user()
+
+*Authentication mechanism:*
+JWT access token
+
+*Storage:*
+HttpOnly cookie
+
+*Password hashing:*
+Argon2
+
+*Token lifetime:*
+60 minutes (development configuration)
+
+*Production:*
+Secure cookies must be enabled under HTTPS.

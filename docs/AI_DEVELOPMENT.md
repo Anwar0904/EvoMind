@@ -1348,3 +1348,33 @@ Research rationale still requires factual review.
 Run `python -m scripts.demo_comparison_execution` for real evaluations
 and verified persistence. Reserved test rows remain outside assessment
 and comparison execution.
+
+## Deterministic comparison Critic
+
+`backend/agents/critic.py` reviews validated persisted comparison records
+without fitting models or requesting LLM output.
+
+`critique_comparison_record` classifies each comparison using recorded
+evaluation status, convergence diagnostics, and validation macro F1.
+The default minimum absolute delta is 0.01. Differences exactly equal
+to the threshold are classified as no material difference.
+
+Failed evaluations are inconclusive. Non-converged fits remain
+inconclusive even when their recorded delta exceeds the threshold.
+Other comparisons may favor the candidate or baseline on the recorded
+development holdout only.
+
+`validate_comparison_critique` reconstructs the expected review and checks
+its source record hash, classifications, metrics, threshold, and flags.
+This checks consistency; it does not authenticate execution.
+
+The review always requires review and disallows model promotion.
+It does not establish statistical significance, generalization, leakage
+safety, research narrative accuracy, or model cost tradeoffs.
+
+Run the demonstration against an existing comparison record:
+
+    python -m scripts.demo_comparison_critic --record-id <comparison-record-uuid>
+
+The demonstration loads the saved record and validates its Critic review.
+It performs no training, LLM request, or model promotion.

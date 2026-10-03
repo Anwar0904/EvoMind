@@ -1123,7 +1123,7 @@ The 114 reserved test rows were not used for assessment or search.
 This is a functional demonstration, not evidence that memory improves accuracy.
 
 The assessment link is returned by the wrapper and can be persisted through
-build_assessed_search_record. Checkpoint linkage remains future work.
+build_assessed_search_record. Linked checkpoints are also supported.
 Advisory reasoning is not automatically executed or used to override the gate.
 
 ## Saved Search Assessment Provenance
@@ -1160,4 +1160,39 @@ Configuration remains caller supplied; verification checks the assessment-
 related settings, not every search-control value against execution.
 Historical linkage verification does not require the current runtime to match
 the assessment environment. Live reuse performs that separate runtime check.
-Assessment references are not yet carried into checkpoints.
+Checkpoint builders accept assessment references for linked persistence.
+
+## Checkpoint Assessment Provenance and Resume
+
+Checkpoint records optionally contain assessment_reference with the saved
+assessment ID and canonical content hash. Existing unlinked checkpoints
+remain supported.
+
+validate_checkpoint_assessment verifies the source hash, eligibility,
+dataset/protocol metadata, feature selections, split settings, development
+fingerprint, and agreement between checkpoint and assessment environments.
+
+The save_search_checkpoint, load_search_checkpoint, and
+latest_search_checkpoint helpers verify linked sources. Direct checkpoint
+storage operations validate structure but do not resolve external references.
+
+Linked resume requires an assessment store. prepare_search_resume verifies
+the source against live data and the current runtime before returning state.
+The search engine forwards the store into this guard. The memory-backed gate
+also requires its retrieved assessment reference to match the checkpoint.
+
+Checkpoint callbacks must explicitly supply assessment_reference when
+building linked records, including subsequent resumed-generation records.
+The reference is not automatically inserted into callback state.
+
+Run the real interrupted-search demonstration:
+    python -m scripts.demo_assessment_checkpoint_resume
+
+A real run saved linked generation 1, interrupted, then resumed and saved
+linked generation 2. It performed 3 new evaluations for 6 total evaluations,
+preserved the original checkpoint bytes, and retained the assessment reference.
+The 114 reserved test rows stayed outside assessment and search.
+
+Resume remains mutation/crossover-only; LLM-enabled checkpoint resume is
+unsupported. Content hashes establish consistency, not authorship or proof
+of execution. Caller-supplied metadata does not certify dataset provenance.

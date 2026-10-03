@@ -96,6 +96,16 @@ def run_assessed_population_search(
     if assessment["status"] != "eligible_for_search":
         raise AssessmentSearchBlocked(assessment)
 
+    if resume_checkpoint is not None and "assessment_reference" in resume_checkpoint:
+        if memory_context is None:
+            raise ValueError("Linked checkpoint requires memory-backed assessment.")
+        expected_reference = {
+            "record_id": memory_context["record_id"],
+            "sha256": memory_context["sha256"],
+        }
+        if resume_checkpoint["assessment_reference"] != expected_reference:
+            raise ValueError("Checkpoint assessment differs from the search gate.")
+
     recommendations = assessment["feature_recommendations"]
     result = run_population_search(
         parents,
@@ -116,6 +126,7 @@ def run_assessed_population_search(
         search_timeout_seconds=search_timeout_seconds,
         on_checkpoint=on_checkpoint,
         resume_checkpoint=deepcopy(resume_checkpoint),
+        assessment_store=assessment_store,
     )
 
     response = {

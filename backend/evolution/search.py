@@ -1,3 +1,4 @@
+from backend.memory.storage import LocalMemoryStore
 from backend.evolution.environment import current_search_environment
 from collections.abc import Callable
 
@@ -41,6 +42,7 @@ def run_population_search(
     search_timeout_seconds: float | None = None,
     on_checkpoint: Callable[[dict], None] | None = None,
     resume_checkpoint: dict | None = None,
+    assessment_store: LocalMemoryStore | None = None,
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
 
@@ -99,6 +101,7 @@ def run_population_search(
             X,
             y,
             initial_parents=initial_parents,
+            assessment_store=assessment_store,
             configuration={
                 "offspring_per_parent": offspring_per_parent,
                 "survivor_count": survivor_count,

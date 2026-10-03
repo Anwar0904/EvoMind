@@ -7,3 +7,13 @@ export type User = {
   email: string;
   created_at: string;
 };
+
+export type Project = {
+  id: string;
+  owner_id: string;
+  name: string;
+  description: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};

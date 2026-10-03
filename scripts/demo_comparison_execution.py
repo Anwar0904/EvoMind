@@ -5,6 +5,13 @@ from sklearn.datasets import load_breast_cancer
 from sklearn.model_selection import train_test_split
 
 from backend.agents.comparison_execution import execute_comparison_plan
+from backend.memory.comparison_records import (
+    build_comparison_record,
+    load_comparison_record,
+    save_comparison_record,
+    verify_comparison_record,
+)
+from backend.memory.storage import LocalMemoryStore
 from backend.agents.data_scientist import assess_classification_dataset
 from backend.agents.experiment_planner import (
     plan_research_comparisons,
@@ -98,6 +105,23 @@ def main():
         plan, research, assessment, reference,
         X_development, y_development,
     )
+    store = LocalMemoryStore(ROOT / "artifacts" / "memory" / "comparisons")
+    record = build_comparison_record(
+        result, plan, research, assessment, reference,
+        X_development, y_development,
+        dataset_version_id="sklearn-breast-cancer-development-v1",
+        evaluation_protocol_id="stratified-holdout-20pct-seed42-v1",
+    )
+    saved = save_comparison_record(record, store)
+    loaded = load_comparison_record(
+        record["record_id"], LocalMemoryStore(store.root)
+    )
+    assert loaded == record
+    verify_comparison_record(loaded, X_development, y_development)
+    print("Comparison record ID:", record["record_id"])
+    print("Saved comparison:", saved)
+    print("PASS: comparison record read back and verified against live inputs")
+
     print("Attempted evaluations:", result["attempted_evaluations"])
     print("Completed evaluations:", result["completed_evaluations"])
     print("Failed evaluations:", result["failed_evaluations"])

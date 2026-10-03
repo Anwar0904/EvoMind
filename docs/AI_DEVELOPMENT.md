@@ -1378,3 +1378,46 @@ Run the demonstration against an existing comparison record:
 
 The demonstration loads the saved record and validates its Critic review.
 It performs no training, LLM request, or model promotion.
+
+## One-cycle comparison Supervisor
+
+`backend/agents/comparison_supervisor.py` connects verified assessment
+memory, LLM research proposals, deterministic comparison planning,
+timed diagnostic execution, comparison persistence, and Critic review.
+
+`run_comparison_supervisor` validates controls and the logistic regression
+reference before assessment publication. Blocked or review-required
+assessments stop the cycle before research or model execution.
+
+Research proposals use a schema-enforced hypothesis limit. The effective
+limit is the smaller of `max_hypotheses` and `max_evaluations // 2`.
+Each comparison requires two evaluations. Duplicate comparisons and
+invalid proposals remain rejected; no hypotheses are silently discarded.
+
+Execution uses the assessment's recommended feature columns.
+Research evidence IDs cite assessment facts and do not select a feature
+subset. Free-text rationale and limitations require factual review.
+
+The Supervisor saves the validated comparison, loads it back, compares
+its content hash, and verifies it against live development inputs before
+constructing and validating the Critic review.
+
+Worker failures and non-convergence remain recorded and may produce
+inconclusive reviews. Research, publication, and verification failures
+propagate instead of returning a successful cycle. Assessment records
+and already-published comparison records may remain after later failures.
+
+The returned status is `review_required`, and promotion is disallowed.
+The comparison record is persisted; the returned Supervisor response and
+Critic review are not separately persisted by this function.
+
+Run the real local demonstration:
+
+    python -m scripts.demo_comparison_supervisor --model qwen2.5:3b --timeout 300
+
+The demo reserves test rows before assessment and requests one hypothesis.
+It executes development-data comparisons only. A completed cycle does
+not establish generalization, narrative accuracy, or statistical significance.
+
+This entry point runs one comparison cycle. Adaptive feedback, repeated
+cycles, and integration with evolutionary search remain separate work.

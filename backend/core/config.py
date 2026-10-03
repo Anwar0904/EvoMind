@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+    
+    dataset_storage_path: str = "datasets/uploads"
+    max_dataset_upload_mb: int = 25
 
     auth_cookie_name: str = "evomind_access_token"
     cookie_secure: bool = False

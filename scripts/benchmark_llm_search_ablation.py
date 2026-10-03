@@ -1,0 +1,245 @@
+import argparse
+from copy import deepcopy
+import json
+from pathlib import Path
+from statistics import mean, stdev
+from uuid import uuid4
+
+from sklearn.datasets import load_breast_cancer, load_iris, load_wine
+from sklearn.model_selection import train_test_split
+
+from backend.agents.data_scientist import assess_classification_dataset
+from backend.evolution.random_search import run_random_search
+from backend.evolution.search import run_population_search
+from scripts.benchmark_search_baselines import prepare_dataset
+from backend.ai.benchmark_client import GridBoundedBenchmarkClient
+from backend.ai.ollama import OllamaClient
+
+LOADERS = {
+    "iris": load_iris,
+    "wine": load_wine,
+    "breast_cancer": load_breast_cancer,
+}
+STRATEGIES = ("random", "mutation_only", "llm_guided")
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--datasets", nargs="+", choices=LOADERS, default=["iris"])
+    parser.add_argument("--seeds", nargs="+", type=int, default=[17, 23])
+    parser.add_argument("--max-evaluations", type=int, default=4)
+    parser.add_argument("--total-max-evaluations", type=int, default=24)
+    parser.add_argument("--max-llm-calls", type=int, default=1)
+    parser.add_argument("--total-max-llm-calls", type=int, default=2)
+    parser.add_argument("--model", default="qwen2.5:3b")
+    parser.add_argument("--timeout", type=float, default=300)
+    parser.add_argument(
+        "--duplicate-policy", choices=("reject", "unique_features"),
+        default="reject",
+    )
+    args = parser.parse_args(argv)
+    from math import isfinite
+    if len(set(args.datasets)) != len(args.datasets):
+        parser.error("Datasets must be unique.")
+    if not 2 <= len(args.seeds) <= 10 or len(set(args.seeds)) != len(args.seeds):
+        parser.error("Supply two to ten unique seeds.")
+    if any(not 0 <= seed <= 2**32 - 1 for seed in args.seeds):
+        parser.error("Seeds must be unsigned 32-bit integers.")
+    if not 1 <= args.max_evaluations <= 1000:
+        parser.error("Fit cap per strategy must be between 1 and 1000.")
+    if not 1 <= args.max_llm_calls <= 10:
+        parser.error("LLM-call cap per case must be between 1 and 10.")
+    if not args.model.strip() or not isfinite(args.timeout) or args.timeout <= 0:
+        parser.error("A model and finite positive call timeout are required.")
+    cases = len(args.datasets) * len(args.seeds)
+    args.planned_fit_cap = cases * len(STRATEGIES) * args.max_evaluations
+    args.planned_call_cap = cases * args.max_llm_calls
+    if args.total_max_evaluations < args.planned_fit_cap:
+        parser.error(f"The whole study requires a cap of {args.planned_fit_cap} fits.")
+    if args.total_max_llm_calls < args.planned_call_cap:
+        parser.error(f"The whole study requires a cap of {args.planned_call_cap} LLM calls.")
+    return args
+
+
+def summarize(cases):
+    summaries = []
+    for name in dict.fromkeys(case["dataset"] for case in cases):
+        selected = [case for case in cases if case["dataset"] == name]
+        for baseline in ("random", "mutation_only"):
+            usable = [
+                case for case in selected
+                if case["best_f1_macro"]["llm_guided"] is not None
+                and case["best_f1_macro"][baseline] is not None
+            ]
+            deltas = [
+                case["best_f1_macro"]["llm_guided"]
+                - case["best_f1_macro"][baseline]
+                for case in usable
+            ]
+            summaries.append({
+                "dataset": name,
+                "baseline": baseline,
+                "paired_runs": len(usable),
+                "excluded_runs": len(selected) - len(usable),
+                "mean_llm_minus_baseline": mean(deltas) if deltas else None,
+                "sample_std_delta": stdev(deltas) if len(deltas) > 1 else None,
+                "llm_wins": sum(delta > 0 for delta in deltas),
+                "baseline_wins": sum(delta < 0 for delta in deltas),
+                "ties": sum(delta == 0 for delta in deltas),
+            })
+    return summaries
+
+
+def save_json(path, value):
+    content = json.dumps(value, indent=2, allow_nan=False) + "\n"
+    with path.open("x", encoding="utf-8") as output:
+        output.write(content)
+    if json.loads(path.read_text(encoding="utf-8")) != value:
+        raise ValueError("Saved benchmark differs on JSON readback.")
+
+
+def run_benchmark(args):
+    # Preflight every case before any search or provider request.
+    prepared = []
+    for name in args.datasets:
+        dataset = LOADERS[name](as_frame=True)
+        data, labels, preparation = prepare_dataset(
+            dataset.data, dataset.target, args.duplicate_policy
+        )
+        X, reserved_X, y, reserved_y = train_test_split(
+            data, labels, test_size=0.2, random_state=42, stratify=labels
+        )
+        if not X.index.intersection(reserved_X.index).empty:
+            raise ValueError("Development and reserved row indexes overlap.")
+        for seed in args.seeds:
+            assessment = assess_classification_dataset(
+                X, y, validation_fraction=0.2, random_seed=seed
+            )
+            if assessment["status"] != "eligible_for_search":
+                raise ValueError(f"{name}, seed {seed}: assessment requires review.")
+            prepared.append((name, seed, X, y, len(reserved_y), preparation))
+
+    reference = json.loads(
+        Path("contracts/examples/pipeline.v1.json").read_text(encoding="utf-8")
+    )
+    reference["model"]["hyperparameters"]["max_iter"] = 5000
+    destination = Path("artifacts/evaluations/multidataset_llm_ablations") / str(uuid4())
+    destination.mkdir(parents=True, exist_ok=False)
+    cases = []
+    for name, seed, X, y, reserved_rows, preparation in prepared:
+        controls = {
+            "numeric_columns": list(X.columns),
+            "categorical_columns": [],
+            "validation_fraction": 0.2,
+            "random_seed": seed,
+            "timeout_seconds": 30,
+            "max_evaluations": args.max_evaluations,
+            "search_timeout_seconds": 600,
+        }
+        client = GridBoundedBenchmarkClient(
+            OllamaClient(model=args.model, timeout_seconds=args.timeout),
+            reference, max_calls=args.max_llm_calls,
+            max_call_seconds=args.timeout,
+        )
+        results = {
+            "random": run_random_search(
+                deepcopy(reference), X.copy(deep=True), y.copy(deep=True),
+                sampling_seed=seed, **deepcopy(controls),
+            ),
+        }
+        for strategy, proposal_client in (
+            ("mutation_only", None), ("llm_guided", client)
+        ):
+            results[strategy] = run_population_search(
+                [deepcopy(reference)], X.copy(deep=True), y.copy(deep=True),
+                offspring_per_parent=2, survivor_count=2,
+                max_generations=10, llm_client=proposal_client,
+                **deepcopy(controls),
+            )
+        scores = {}
+        for strategy, result in results.items():
+            if result["total_evaluations"] > args.max_evaluations:
+                raise ValueError("Strategy exceeded its fit cap.")
+            metrics = (
+                result["best_metrics"] if strategy == "random"
+                else (
+                    result["survivors"][0]["metrics"]
+                    if result["survivors"] else None
+                )
+            )
+            scores[strategy] = metrics["f1_macro"] if metrics else None
+        if client.model_calls > args.max_llm_calls:
+            raise ValueError("Case exceeded its provider-call cap.")
+        case = {
+            "dataset": name,
+            "joint_seed": seed,
+            "outer_split_seed": 42,
+            "development_rows": len(X),
+            "reserved_test_rows": reserved_rows,
+            "data_preparation": deepcopy(preparation),
+            "reference_pipeline": deepcopy(reference),
+            "controls": deepcopy(controls),
+            "strategies": results,
+            "best_f1_macro": scores,
+            "llm": {
+                "model_requested": args.model,
+                "max_calls": args.max_llm_calls,
+                "max_call_seconds": args.timeout,
+                "actual_model_calls": client.model_calls,
+                "calls": deepcopy(client.calls),
+                "recorded_provider_seconds": sum(
+                    call["duration_seconds"] for call in client.calls
+                    if call["model_called"]
+                ),
+            },
+        }
+        save_json(destination / f"{name}-seed-{seed}.json", case)
+        cases.append(case)
+        print(name, "seed", seed, "| scores:", scores,
+              "| provider calls:", client.model_calls, flush=True)
+
+    actual_fits = sum(
+        result["total_evaluations"]
+        for case in cases for result in case["strategies"].values()
+    )
+    actual_calls = sum(case["llm"]["actual_model_calls"] for case in cases)
+    if actual_fits > args.planned_fit_cap or actual_calls > args.planned_call_cap:
+        raise ValueError("Whole-study cap exceeded.")
+    report = {
+        "schema_version": "1.0",
+        "study": "multidataset_llm_search_ablation",
+        "guidance_variant": "cache_generation_exclusion_and_call_scheduling",
+        "cases": cases,
+        "summaries": summarize(cases),
+        "actual_fit_evaluations": actual_fits,
+        "planned_fit_cap": args.planned_fit_cap,
+        "total_max_evaluations": args.total_max_evaluations,
+        "actual_model_calls": actual_calls,
+        "planned_call_cap": args.planned_call_cap,
+        "total_max_llm_calls": args.total_max_llm_calls,
+        "promotion_allowed": False,
+        "limitations": [
+            "Seeds jointly change development splitting and search randomness.",
+            "Overlapping development splits do not establish significance.",
+            "Best validation scores are selected during search.",
+            "Equal fit caps do not imply equal runtime or compute cost.",
+            "Model digest and decoding settings are not established here.",
+            "Duplicate removal defines a separate recorded dataset variant.",
+            "This study does not evaluate reserved test rows.",
+            "Provider validity does not establish novelty or evaluation.",
+        ],
+    }
+    save_json(destination / "summary.json", report)
+    print(json.dumps(report["summaries"], indent=2))
+    print("Actual fits:", actual_fits, "| actual provider calls:", actual_calls)
+    print("Saved benchmark:", destination / "summary.json")
+    print("PASS: study caps respected and JSON readback matched")
+    return report
+
+
+def main():
+    run_benchmark(parse_args())
+
+
+if __name__ == "__main__":
+    main()

@@ -1241,7 +1241,8 @@ It requests hypotheses without executing a model comparison.
 Plans follow `contracts/comparison-plan.v1.schema.json`.
 
 The planner accepts validated research hypotheses, an eligible
-deterministic assessment, and a valid logistic regression reference.
+deterministic assessment, and a valid logistic regression or random forest
+reference.
 Blocked and review-required assessments raise AssessmentPlanningBlocked.
 
 Each hypothesis produces a baseline and candidate:
@@ -1385,8 +1386,8 @@ It performs no training, LLM request, or model promotion.
 memory, LLM research proposals, deterministic comparison planning,
 timed diagnostic execution, comparison persistence, and Critic review.
 
-`run_comparison_supervisor` validates controls and the logistic regression
-reference before assessment publication. Blocked or review-required
+`run_comparison_supervisor` validates controls and a logistic regression
+or random forest reference before assessment publication. Blocked or review-required
 assessments stop the cycle before research or model execution.
 
 Research proposals use a schema-enforced hypothesis limit. The effective
@@ -1543,9 +1544,9 @@ Each cycle reserves a comparison budget and limits search to the remaining
 evaluation allocation. Actual evaluations are counted cumulatively.
 
 Measured validation macro F1 and model family inform the next research
-objective. The best converged pipeline is retained. The best logistic
-regression survivor updates the planning reference; random forest champions
-remain tracked separately because planning requires a logistic reference.
+objective. The best converged pipeline updates the next planning reference,
+whether it uses logistic regression or random forest. The best logistic
+regression pipeline remains available separately for inspection.
 
 The first search establishes the observed baseline. Subsequent cycles reset
 patience only when improvement strictly exceeds `minimum_improvement`.
@@ -1565,3 +1566,27 @@ and stopped on patience. Reserved test rows remained unused.
 Repeated selection on one holdout can overfit validation data. These results
 do not establish generalization or significance. Research narratives require
 factual review.
+
+## Planning with both model families
+
+Comparison planning accepts logistic regression and random forest references.
+Existing logistic regression comparison recipes remain unchanged.
+
+For a random forest reference:
+- The family comparison preserves its forest parameters and constructs a
+  logistic regression baseline with C=1.0 and max_iter=500.
+- The scaling comparison constructs two logistic regression counterparts;
+  only their numeric scaler differs.
+- The class-weight comparison keeps the forest family and other settings
+  fixed, comparing null with balanced.
+
+For family comparisons, balanced_subsample is normalized to null on both
+models because logistic regression does not support balanced_subsample.
+Other shared class-weight settings are preserved. Scaling counterparts also
+use null when the forest reference uses balanced_subsample.
+
+Evidence IDs cite assessment facts; they do not select feature columns.
+Run `python -m scripts.demo_multimodel_planning` to execute, persist, and
+verify all three comparisons from a forest reference. Reserved test rows
+remain outside assessment and execution. Non-converged fits require review,
+and the adaptive Supervisor continues to prohibit model promotion.

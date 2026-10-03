@@ -79,9 +79,12 @@ def propose_research_hypotheses(
     assessment: dict,
     *,
     objective: str = "Improve validation macro F1",
+    max_hypotheses: int = 3,
     timeout_seconds: float | None = None,
 ) -> dict:
     """Propose bounded, advisory hypotheses without running experiments."""
+    if type(max_hypotheses) is not int or not 1 <= max_hypotheses <= 3:
+        raise ValueError("max_hypotheses must be an integer from 1 to 3.")
     if (
         not isinstance(objective, str)
         or not objective.strip()
@@ -146,6 +149,11 @@ def propose_research_hypotheses(
         f"Measured evidence: {json.dumps(evidence, sort_keys=True, allow_nan=False)}"
     )
 
+    schema["properties"]["hypotheses"]["maxItems"] = max_hypotheses
+    prompt += (
+        f"\nReturn between one and {max_hypotheses} hypotheses. "
+        "Each comparison may appear only once."
+    )
     response_schema = deepcopy(schema)
     item_schema = response_schema["properties"]["hypotheses"]["items"]
     for rule in item_schema["allOf"]:

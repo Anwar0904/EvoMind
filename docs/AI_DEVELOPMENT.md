@@ -1233,3 +1233,41 @@ Run the local demo with:
 
 The demo reserves 114 test rows before assessing 455 development rows.
 It requests hypotheses without executing a model comparison.
+
+## Controlled Experiment Comparison Planner
+
+`backend/agents/experiment_planner.py` provides
+`plan_research_comparisons` and `validate_comparison_plan`.
+Plans follow `contracts/comparison-plan.v1.schema.json`.
+
+The planner accepts validated research hypotheses, an eligible
+deterministic assessment, and a valid logistic regression reference.
+Blocked and review-required assessments raise AssessmentPlanningBlocked.
+
+Each hypothesis produces a baseline and candidate:
+- Scaling: none versus standard for all recommended numeric features,
+  with the model and other settings fixed.
+- Class weighting: null versus balanced, with the model and other
+  settings fixed.
+- Model family: logistic regression versus random forest, preserving
+  preprocessing and class weighting. The forest uses 100 trees,
+  unlimited depth, minimum leaf size 1, sqrt feature sampling, and
+  the assessment seed. This compares whole model configurations.
+
+Feature selection, validation fraction, and seed come from the assessment.
+The primary metric is validation macro F1.
+Each pair plans two evaluations; the complete plan must fit the caller's
+budget of two to six evaluations. No hypotheses are silently dropped.
+Repeated pipelines across pairs are counted separately.
+
+Plans record a positive finite timeout per evaluation. This module
+does not execute models or enforce elapsed time; an executor must do so.
+Validation reconstructs expected variants and checks source content
+hashes, settings, ordering, and evaluation counts.
+Hashes identify content; they do not authenticate its origin.
+Plan validation does not verify live dataset values or certify
+free-text research rationale.
+
+Run `python -m scripts.demo_experiment_planner` for a hand-authored
+three-hypothesis demonstration using 455 development rows and
+114 reserved test rows. The demo performs no model fitting or LLM call.

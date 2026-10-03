@@ -1,27 +1,16 @@
 "use client";
 
-import {
-  FormEvent,
-  useEffect,
-  useState,
-} from "react";
-import {
-  useParams,
-  useRouter,
-} from "next/navigation";
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 
-import {
-  API_BASE_URL,
-  Project,
-} from "@/lib/api";
-
+import { API_BASE_URL, Project } from "@/lib/api";
 
 export default function ProjectDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
 
-  const [project, setProject] =
-    useState<Project | null>(null);
+  const [project, setProject] = useState<Project | null>(null);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -37,7 +26,7 @@ export default function ProjectDetailPage() {
           `${API_BASE_URL}/api/v1/projects/${params.id}`,
           {
             credentials: "include",
-          }
+          },
         );
 
         if (response.status === 401) {
@@ -61,9 +50,7 @@ export default function ProjectDetailPage() {
         setName(data.name);
         setDescription(data.description ?? "");
       } catch {
-        setError(
-          "Unable to connect to the EvoMind API."
-        );
+        setError("Unable to connect to the EvoMind API.");
       } finally {
         setLoading(false);
       }
@@ -72,9 +59,7 @@ export default function ProjectDetailPage() {
     loadProject();
   }, [params.id, router]);
 
-  async function handleSave(
-    event: FormEvent<HTMLFormElement>
-  ) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setSaving(true);
@@ -91,10 +76,9 @@ export default function ProjectDetailPage() {
           },
           body: JSON.stringify({
             name,
-            description:
-              description.trim() || null,
+            description: description.trim() || null,
           }),
-        }
+        },
       );
 
       if (!response.ok) {
@@ -108,9 +92,7 @@ export default function ProjectDetailPage() {
       setName(data.name);
       setDescription(data.description ?? "");
     } catch {
-      setError(
-        "Unable to connect to the EvoMind API."
-      );
+      setError("Unable to connect to the EvoMind API.");
     } finally {
       setSaving(false);
     }
@@ -118,7 +100,7 @@ export default function ProjectDetailPage() {
 
   async function handleDelete() {
     const confirmed = window.confirm(
-      "Delete this project? This action cannot be undone."
+      "Delete this project? This action cannot be undone.",
     );
 
     if (!confirmed) {
@@ -130,7 +112,7 @@ export default function ProjectDetailPage() {
       {
         method: "DELETE",
         credentials: "include",
-      }
+      },
     );
 
     if (response.status === 204) {
@@ -142,11 +124,7 @@ export default function ProjectDetailPage() {
   }
 
   if (loading) {
-    return (
-      <main className="mx-auto max-w-3xl p-8">
-        Loading project...
-      </main>
-    );
+    return <main className="mx-auto max-w-3xl p-8">Loading project...</main>;
   }
 
   if (!project) {
@@ -160,34 +138,21 @@ export default function ProjectDetailPage() {
   return (
     <main className="mx-auto max-w-3xl p-8">
       <div>
-        <p className="text-sm text-gray-500">
-          EvoMind Project
-        </p>
+        <p className="text-sm text-gray-500">EvoMind Project</p>
 
-        <h1 className="mt-1 text-3xl font-semibold">
-          {project.name}
-        </h1>
+        <h1 className="mt-1 text-3xl font-semibold">{project.name}</h1>
 
-        <p className="mt-2 text-sm text-gray-600">
-          Status: {project.status}
-        </p>
+        <p className="mt-2 text-sm text-gray-600">Status: {project.status}</p>
       </div>
 
-      <form
-        onSubmit={handleSave}
-        className="mt-8 space-y-6"
-      >
+      <form onSubmit={handleSave} className="mt-8 space-y-6">
         <div className="space-y-2">
-          <label htmlFor="name">
-            Name
-          </label>
+          <label htmlFor="name">Name</label>
 
           <input
             id="name"
             value={name}
-            onChange={(event) =>
-              setName(event.target.value)
-            }
+            onChange={(event) => setName(event.target.value)}
             maxLength={200}
             required
             className="w-full rounded-md border p-3"
@@ -195,27 +160,28 @@ export default function ProjectDetailPage() {
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="description">
-            Description
-          </label>
+          <label htmlFor="description">Description</label>
 
           <textarea
             id="description"
             value={description}
-            onChange={(event) =>
-              setDescription(event.target.value)
-            }
+            onChange={(event) => setDescription(event.target.value)}
             maxLength={2000}
             rows={6}
             className="w-full rounded-md border p-3"
           />
         </div>
 
-        {error && (
-          <p className="text-sm">
-            {error}
-          </p>
-        )}
+        {error && <p className="text-sm">{error}</p>}
+
+        <div className="flex gap-3">
+          <Link
+            href={`/projects/${params.id}/datasets`}
+            className="mt-6 inline-block rounded-md border px-4 py-2"
+          >
+            Manage datasets
+          </Link>
+        </div>
 
         <div className="flex gap-3">
           <button
@@ -223,9 +189,7 @@ export default function ProjectDetailPage() {
             disabled={saving}
             className="rounded-md border px-4 py-2"
           >
-            {saving
-              ? "Saving..."
-              : "Save changes"}
+            {saving ? "Saving..." : "Save changes"}
           </button>
 
           <button

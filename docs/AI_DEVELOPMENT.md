@@ -1795,3 +1795,24 @@ must therefore be distinguished from direct proposal attribution.
 
 See research/results/multidataset_llm_ablation_pilot_v1.md for scores,
 cost, provenance, reproduction, and limitations.
+
+## Read-only LLM proposal attribution
+
+backend/evolution/llm_attribution.py reconstructs proposal admission,
+recorded evaluation outcomes, first introductions and descendant ancestry
+from complete population-search histories starting at generation 1.
+
+Cached outcomes are counted once. Completed, failed and unrecorded
+evaluations remain distinct. Nonconvergence is preserved alongside metrics.
+History gaps and inconsistent records are handled explicitly.
+
+scripts/demo_llm_attribution.py reads a saved multidataset benchmark,
+writes a separate finite JSON report, checks readback and verifies that
+the source benchmark content has not changed. It performs no searches,
+fitting or provider requests.
+
+The measured nine-case analysis found 16 admitted proposals:
+14 completed evaluations and two without recorded evaluation.
+See research/results/llm_proposal_attribution_v1.md for winner provenance,
+participation counts, reproduction and limitations.
+Recorded ancestry must not be described as a causal treatment effect.

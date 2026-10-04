@@ -2122,3 +2122,38 @@ unchanged legacy behavior, CLI/control forwarding, altered scheduling records,
 real development-fit record/checkpoint validation, resume rejection, and
 compatibility with CSV final-input verification. These tests make no live LLM
 requests and do not establish research improvement.
+
+## Proposal rejection diagnostics
+
+GridBoundedBenchmarkClient records rejection_reason for failed calls:
+provider_error, non_string_response, invalid_json, invalid_pipeline,
+grid_identity_error, outside_grid, or request_schema_violation.
+
+These categories describe the validation stage. They do not identify
+every offending field or recover a rejected response from an older run.
+Provider errors can include validation errors raised inside a provider
+adapter before it returns a response.
+
+The existing prompt_sha256 identifies the incoming prompt.
+submitted_prompt_sha256 identifies the complete prompt passed to the
+wrapped client, including benchmark instructions. A provider adapter
+may append its own schema instructions afterward.
+
+Raw response content and provider exception messages are not added to
+call records. Response hashes and existing normalized provider metadata
+remain available.
+
+For outside_grid rejections, equal_grid_candidate_different_hash records
+whether the decoded candidate compares equal to a declared candidate
+despite having a different content hash. Tests reproduce this with
+C=1 versus C=1.0. Acceptance remains based on existing hashes; numeric
+canonicalization is not implemented by this change.
+
+The general proposal prompt now defers model-family choices to the
+response schema and benchmark controls. It no longer conflicts with
+mixed logistic-regression/random-forest search. Mixed benchmark
+instructions use a real newline.
+
+Prompt wording changed. Future experiments must retain code provenance
+and submitted-prompt hashes and be distinguished from earlier pilots.
+No performance improvement is established by these changes.

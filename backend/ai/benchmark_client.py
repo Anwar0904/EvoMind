@@ -155,7 +155,7 @@ class GridBoundedBenchmarkClient:
         if self.search_space is not None:
             constrained_prompt = (
                 prompt
-                + "\\nBenchmark controls: choose logistic_regression or random_forest. "
+                + "\nBenchmark controls: choose logistic_regression or random_forest. "
                 + "Keep imputation, categorical settings, logistic max_iter, "
                 + "and forest random_state fixed. Allowed grid constraints: "
                 + json.dumps(bounded_schema["allOf"][-1], sort_keys=True)
@@ -164,22 +164,39 @@ class GridBoundedBenchmarkClient:
         started = perf_counter()
         self.model_calls += 1
         response_hash = None
+        rejection_reason = "provider_error"
+        equal_grid_candidate_different_hash = None
+        submitted_prompt_hash = memory_record_hash(constrained_prompt)
         try:
             response = self.client.generate(
                 constrained_prompt, schema=bounded_schema,
                 timeout_seconds=timeout,
             )
+            rejection_reason = "non_string_response"
             if not isinstance(response, str):
                 raise ValueError("The model response must be a JSON string.")
             response_hash = memory_record_hash(response)
+            rejection_reason = "invalid_json"
             candidate = json.loads(response)
-            if (
-                validate_pipeline(candidate)
-                or memory_record_hash(candidate) not in self.allowed_hashes
-                or (
-                    self.search_space is not None
-                    and not validator.is_valid(candidate)
+
+            rejection_reason = "invalid_pipeline"
+            if validate_pipeline(candidate):
+                raise ValueError("The proposal is outside the benchmark grid.")
+
+            rejection_reason = "grid_identity_error"
+            candidate_hash = memory_record_hash(candidate)
+            if candidate_hash not in self.allowed_hashes:
+                rejection_reason = "outside_grid"
+                equal_grid_candidate_different_hash = any(
+                    candidate == allowed
+                    for allowed in self.allowed_candidates
                 )
+                raise ValueError("The proposal is outside the benchmark grid.")
+
+            rejection_reason = "request_schema_violation"
+            if (
+                self.search_space is not None
+                and not validator.is_valid(candidate)
             ):
                 raise ValueError("The proposal is outside the benchmark grid.")
         except Exception as exc:
@@ -188,6 +205,11 @@ class GridBoundedBenchmarkClient:
                 "model_called": True,
                 "status": "failed_or_rejected",
                 "error_type": type(exc).__name__,
+                "rejection_reason": rejection_reason,
+                "equal_grid_candidate_different_hash": (
+                    equal_grid_candidate_different_hash
+                ),
+                "submitted_prompt_sha256": submitted_prompt_hash,
                 "prompt_sha256": prompt_hash,
                 "response_sha256": response_hash,
                 "duration_seconds": perf_counter() - started,
@@ -199,6 +221,7 @@ class GridBoundedBenchmarkClient:
             "provider_response_metadata": self._provider_response_metadata(),
             "model_called": True,
             "status": "valid_grid_proposal",
+            "submitted_prompt_sha256": submitted_prompt_hash,
             "prompt_sha256": prompt_hash,
             "response_sha256": response_hash,
             "duration_seconds": perf_counter() - started,

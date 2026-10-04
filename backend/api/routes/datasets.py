@@ -42,9 +42,14 @@ from backend.services.datasets import (
     list_dataset_versions,
     list_datasets_for_project,
 )
+from backend.integrations.research_engine import (
+    ResearchEngineIntegrationError,
+    profile_csv_dataset,
+)
 from backend.services.projects import (
     get_project_for_owner,
 )
+from backend.schemas.dataset import DatasetAnalysisResponse
 
 router = APIRouter()
 
@@ -464,3 +469,67 @@ async def upload_dataset_version(
             stored_path.unlink(missing_ok=True)
 
         raise
+
+
+@router.post(
+    "/projects/{project_id}/datasets/{dataset_id}/versions/{version_number}/analyze",
+    response_model=DatasetAnalysisResponse,
+)
+def analyze_dataset_version(
+    project_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    version_number: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> DatasetAnalysisResponse:
+    if version_number < 1:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Version number must be at least 1",
+        )
+
+    project = get_project_for_owner(
+        db,
+        project_id=project_id,
+        owner_id=current_user.id,
+    )
+
+    if project is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found",
+        )
+
+    dataset = get_dataset_for_project(
+        db,
+        dataset_id=dataset_id,
+        project_id=project_id,
+    )
+
+    if dataset is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dataset not found",
+        )
+
+    version = get_dataset_version_by_number(
+        db,
+        dataset_id=dataset_id,
+        version_number=version_number,
+    )
+
+    if version is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dataset version not found",
+        )
+
+    try:
+        result = profile_csv_dataset(version.stored_path)
+    except ResearchEngineIntegrationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    return DatasetAnalysisResponse.model_validate(result)

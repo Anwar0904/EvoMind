@@ -6,3 +6,5 @@ pydantic-settings
 pwdlib[argon2]
 PyJWT
 email-validator
+numpy==2.5.3
+pandas==3.0.6

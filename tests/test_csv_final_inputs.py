@@ -96,10 +96,12 @@ class CSVFinalInputTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), self.original)
 
     def test_changed_source_is_rejected(self):
-        text = self.original.decode("utf-8")
-        self.path.write_text(
-            text.replace("0,region_0,class_0", "1000,region_0,class_0", 1),
-            encoding="utf-8",
+        self.path.write_bytes(
+            self.original.replace(
+                b"0,region_0,class_0",
+                b"1000,region_0,class_0",
+                1,
+            )
         )
         with self.assertRaisesRegex(ValueError, "source|partitions"):
             prepare_csv_final_inputs(self.path, self.report)

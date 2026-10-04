@@ -1,2 +1,2 @@
 # EvoMind
-LLM-guided evolutionary framework for automated machine learning pipeline discovery and optimization
+LLM-guided evolutionary framework for the automated discovery and optimization of machine learning pipelines.

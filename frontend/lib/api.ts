@@ -37,5 +37,12 @@ export type Dataset = {
   project_id: string;
   name: string;
   created_at: string;
+
   latest_version: DatasetVersion | null;
+
+  version_count: number;
+};
+
+export type DatasetDetail = Dataset & {
+  versions: DatasetVersion[];
 };

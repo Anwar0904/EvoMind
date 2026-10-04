@@ -14,8 +14,9 @@ from backend.evolution.search import run_population_search
 from scripts.benchmark_search_baselines import prepare_dataset
 from backend.ai.benchmark_client import GridBoundedBenchmarkClient
 from backend.ai.ollama import OllamaClient
-from backend.ai.llm_provenance import collect_llm_runtime_provenance
+from backend.ai.llm_provenance import collect_provider_runtime_provenance
 from backend.ai.ollama import _validated_generation_options
+from backend.ai.factory import create_llm_client, validate_provider_arguments
 
 LOADERS = {
     "iris": load_iris,
@@ -33,7 +34,9 @@ def parse_args(argv=None):
     parser.add_argument("--total-max-evaluations", type=int, default=24)
     parser.add_argument("--max-llm-calls", type=int, default=1)
     parser.add_argument("--total-max-llm-calls", type=int, default=2)
-    parser.add_argument("--model", default="qwen2.5:3b")
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--provider", choices=("ollama", "openai", "anthropic"), default="ollama")
+    parser.add_argument("--max-output-tokens", type=int, default=None)
     parser.add_argument("--timeout", type=float, default=300)
     parser.add_argument("--generation-options", type=json.loads, default=None, help="Optional JSON object of Ollama generation settings.")
     parser.add_argument(
@@ -42,6 +45,7 @@ def parse_args(argv=None):
     )
     args = parser.parse_args(argv)
     try:
+        validate_provider_arguments(args)
         args.generation_options = _validated_generation_options(args.generation_options)
     except ValueError as exc:
         parser.error(str(exc))
@@ -133,6 +137,8 @@ def run_benchmark(args):
     destination = Path("artifacts/evaluations/multidataset_llm_ablations") / str(uuid4())
     destination.mkdir(parents=True, exist_ok=False)
     cases = []
+    provider = create_llm_client(args.provider, args.model, timeout_seconds=args.timeout, max_output_tokens=args.max_output_tokens, generation_options=args.generation_options)
+    runtime_provenance = collect_provider_runtime_provenance(provider)
     for name, seed, X, y, reserved_rows, preparation in prepared:
         controls = {
             "numeric_columns": list(X.columns),
@@ -143,8 +149,6 @@ def run_benchmark(args):
             "max_evaluations": args.max_evaluations,
             "search_timeout_seconds": 600,
         }
-        provider = OllamaClient(model=args.model, timeout_seconds=args.timeout, generation_options=args.generation_options)
-        runtime_provenance = collect_llm_runtime_provenance(provider)
         client = GridBoundedBenchmarkClient(
             provider,
             reference, max_calls=args.max_llm_calls,

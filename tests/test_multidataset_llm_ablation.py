@@ -52,7 +52,7 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
         args = self.args("--duplicate-policy", "reject")
         with patch.object(benchmark, "run_random_search") as random:
             with patch.object(benchmark, "run_population_search") as evolution:
-                with patch.object(benchmark, "OllamaClient") as provider:
+                with patch.object(benchmark, "create_llm_client") as provider:
                     with self.assertRaisesRegex(ValueError, "requires review"):
                         benchmark.run_benchmark(args)
         random.assert_not_called()
@@ -70,7 +70,7 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
         ):
             with patch.object(benchmark, "run_random_search") as random:
                 with patch.object(benchmark, "run_population_search") as evolution:
-                    with patch.object(benchmark, "OllamaClient") as provider:
+                    with patch.object(benchmark, "create_llm_client") as provider:
                         with self.assertRaisesRegex(ValueError, "requires review"):
                             benchmark.run_benchmark(args)
         random.assert_not_called()
@@ -146,7 +146,7 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
                         side_effect=lambda *a, **k: deepcopy(evolutionary_result),
                     ))
                     provider = stack.enter_context(
-                        patch.object(benchmark, "OllamaClient")
+                        patch.object(benchmark, "create_llm_client")
                     )
                     wrapper = stack.enter_context(patch.object(
                         benchmark, "GridBoundedBenchmarkClient",
@@ -157,13 +157,13 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
                         "model_identity": {"status": "unavailable"},
                     }
                     provenance = stack.enter_context(patch.object(
-                        benchmark, "collect_llm_runtime_provenance",
+                        benchmark, "collect_provider_runtime_provenance",
                         side_effect=lambda *a, **k: deepcopy(provenance_snapshot),
                     ))
                     stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
                     report = benchmark.run_benchmark(args)
-                self.assertEqual(provider.call_count, 2)
-                self.assertEqual(provenance.call_count, 2)
+                self.assertEqual(provider.call_count, 1)
+                self.assertEqual(provenance.call_count, 1)
                 for call in provenance.call_args_list:
                     self.assertIs(call.args[0], provider.return_value)
                 for call in provider.call_args_list:
@@ -218,7 +218,7 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
         })
 
     def test_invalid_generation_options_start_no_provider(self):
-        with patch.object(benchmark, "OllamaClient") as provider:
+        with patch.object(benchmark, "create_llm_client") as provider:
             with contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as caught:
                     benchmark.parse_args([
@@ -226,6 +226,37 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
                     ])
         self.assertEqual(caught.exception.code, 2)
         provider.assert_not_called()
+
+    def test_hosted_model_is_required_and_controls_are_explicit(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                benchmark.parse_args(["--provider", "openai"])
+            with self.assertRaises(SystemExit):
+                benchmark.parse_args([
+                    "--provider", "anthropic", "--model", "test-model",
+                    "--generation-options", '{"seed": 17}',
+                ])
+        args = benchmark.parse_args([
+            "--provider", "openai", "--model", "test-model",
+            "--max-output-tokens", "512",
+        ])
+        self.assertEqual(args.provider, "openai")
+        self.assertEqual(args.model, "test-model")
+        self.assertEqual(args.max_output_tokens, 512)
+
+    def test_missing_credentials_start_no_search(self):
+        args = self.args()
+        with patch.object(
+            benchmark, "create_llm_client",
+            side_effect=ValueError("Missing credential: OPENAI_API_KEY."),
+        ):
+            with patch.object(benchmark, "run_random_search") as random:
+                with patch.object(benchmark, "run_population_search") as evolution:
+                    with self.assertRaisesRegex(ValueError, "Missing credential"):
+                        benchmark.run_benchmark(args)
+        random.assert_not_called()
+        evolution.assert_not_called()
+
 
 
 

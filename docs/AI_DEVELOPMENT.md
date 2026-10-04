@@ -1848,3 +1848,50 @@ A dirty commit does not identify all executed source contents. Recorded
 settings and seeds do not guarantee identical responses, higher scores,
 or generalization. Metadata lookup time is separate from generation-call
 timing and does not consume the model-call budget.
+
+## Hosted LLM providers
+
+OpenAIClient and AnthropicClient implement the existing LLMClient interface
+using Python's standard HTTP library. No provider SDK is required.
+OpenAI uses POST /v1/responses; Anthropic uses POST /v1/messages.
+Adapters request non-streaming text without tools or automatic retries.
+OpenAI requests set store=false; this is not a claim of zero data retention.
+
+create_llm_client selects ollama, openai, or anthropic. Hosted credentials
+come from OPENAI_API_KEY or ANTHROPIC_API_KEY in the process environment.
+The factory does not read .env files. Credentials are excluded from client
+repr and recorded provenance. Returned transport errors use generic messages
+without exposing provider response bodies or credentials.
+
+Both LLM ablation scripts accept --provider. Ollama remains the default.
+Hosted providers require an explicit --model and accept --max-output-tokens
+between 1 and 8192, defaulting to 1024. Ollama generation-options cannot
+be applied to hosted providers; Ollama uses num_predict instead.
+
+Inspect available controls without issuing requests:
+
+    python -m scripts.benchmark_llm_search_ablation --help
+    python -m scripts.demo_llm_search_ablation --help
+
+The multidataset benchmark completes dataset preflight before constructing
+the provider. Provider construction and credential validation occur before
+any strategy runs. One provider configuration and provenance snapshot are
+shared across cases; each case receives its own grid-bounded call budget.
+The single-dataset demo also constructs its provider before search execution.
+
+Hosted adapters append the full JSON Schema to the prompt and validate
+returned JSON locally, including novelty exclusions. They do not use native
+server-enforced JSON Schema in this implementation. Ollama uses its native
+format request. This difference must be reported in cross-provider studies.
+
+Incomplete, unsupported, empty, malformed, or schema-invalid responses are
+rejected. Hosted token caps bound output, not total input size or dollar cost.
+Provider-reported token usage and resolved response model identity are not
+captured by the current provenance collector. Hosted identity is marked
+not_observed; no model digest is invented.
+
+Validation so far uses mocked HTTP responses, factory tests, and proposal
+integration tests with the existing grid validator and call scheduler.
+No live OpenAI or Anthropic performance experiment has been performed.
+Adapter support does not establish that either provider improves scores.
+Historical Qwen results and their experimental configurations remain unchanged.

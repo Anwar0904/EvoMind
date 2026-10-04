@@ -10,8 +10,9 @@ from sklearn.model_selection import train_test_split
 from backend.agents.data_scientist import assess_classification_dataset
 from backend.evolution.random_search import run_random_search
 from backend.evolution.search import run_population_search
-from backend.ai.llm_provenance import collect_llm_runtime_provenance
+from backend.ai.llm_provenance import collect_provider_runtime_provenance
 from backend.ai.ollama import _validated_generation_options
+from backend.ai.factory import create_llm_client, validate_provider_arguments
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,12 +20,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default="qwen2.5:3b")
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--provider", choices=("ollama", "openai", "anthropic"), default="ollama")
+    parser.add_argument("--max-output-tokens", type=int, default=None)
     parser.add_argument("--timeout", type=float, default=300)
     parser.add_argument("--generation-options", type=json.loads, default=None, help="Optional JSON object of Ollama generation settings.")
     parser.add_argument("--max-llm-calls", type=int, default=2)
     args = parser.parse_args()
     try:
+        validate_provider_arguments(args)
         args.generation_options = _validated_generation_options(args.generation_options)
     except ValueError as exc:
         parser.error(str(exc))
@@ -59,8 +63,8 @@ def main():
     from backend.ai.ollama import OllamaClient
 
     controls["search_timeout_seconds"] = 600
-    provider = OllamaClient(model=args.model, timeout_seconds=args.timeout, generation_options=args.generation_options)
-    runtime_provenance = collect_llm_runtime_provenance(provider)
+    provider = create_llm_client(args.provider, args.model, timeout_seconds=args.timeout, max_output_tokens=args.max_output_tokens, generation_options=args.generation_options)
+    runtime_provenance = collect_provider_runtime_provenance(provider)
     client = GridBoundedBenchmarkClient(
         provider,
         reference, max_calls=args.max_llm_calls,

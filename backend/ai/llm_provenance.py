@@ -144,3 +144,68 @@ def collect_llm_runtime_provenance(
     }
     json.dumps(report, allow_nan=False)
     return report
+
+
+def collect_provider_runtime_provenance(
+    client,
+    *,
+    metadata_timeout_seconds: float = 5.0,
+) -> dict:
+    """Describe any supported provider without generating text."""
+    from backend.ai.openai_client import OpenAIClient
+    from backend.ai.anthropic_client import AnthropicClient
+    from backend.ai.hosted_common import prepare_request
+
+    if isinstance(client, OllamaClient):
+        report = collect_llm_runtime_provenance(
+            client, metadata_timeout_seconds=metadata_timeout_seconds,
+        )
+        report["configuration"]["schema_enforcement"] = "ollama_native_format"
+        return report
+
+    if isinstance(client, OpenAIClient):
+        provider = "openai"
+        endpoint = "responses"
+    elif isinstance(client, AnthropicClient):
+        provider = "anthropic"
+        endpoint = "messages"
+    else:
+        raise ValueError("Unsupported LLM client.")
+
+    prepare_request(client, "Validate client configuration", None, None)
+    report = {
+        "schema_version": "1.0",
+        "collected_at": datetime.now(timezone.utc).isoformat(),
+        "configuration": {
+            "provider": provider,
+            "model_requested": client.model,
+            "timeout_seconds": client.timeout_seconds,
+            "max_output_tokens_requested": client.max_output_tokens,
+            "endpoint": endpoint,
+            "schema_enforcement": "prompt_json_schema_and_local_validation",
+            "unspecified_options": "provider_or_model_defaults",
+            "automatic_retries": False,
+            "stream": False,
+        },
+        "model_identity": {
+            "status": "not_observed",
+            "model_name": None,
+            "digest": None,
+            "details": None,
+        },
+        "metadata_error_type": None,
+        "metadata_timeout_seconds": None,
+        "code": collect_code_provenance(),
+        "environment": current_search_environment(),
+        "limitations": [
+            "Hosted model identity is requested, not independently observed.",
+            "API credentials are excluded from this report.",
+            "Provider response usage and resolved model identity are not captured here.",
+            "Hosted schemas are prompted and validated locally, not server-enforced.",
+            "Unspecified settings use provider or model defaults.",
+            "A dirty commit does not identify all executed source contents.",
+            "This snapshot does not establish performance or generalization.",
+        ],
+    }
+    json.dumps(report, allow_nan=False)
+    return report

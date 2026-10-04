@@ -23,6 +23,7 @@ class GridBoundedBenchmarkClient:
     def __init__(
         self, client, reference: dict, *,
         max_calls: int = 2, max_call_seconds: float = 300,
+        search_space: dict | None = None,
     ):
         if not callable(getattr(client, "generate", None)):
             raise ValueError("The client must provide generate.")
@@ -36,7 +37,7 @@ class GridBoundedBenchmarkClient:
             raise ValueError("max_call_seconds must be positive and finite.")
         if validate_pipeline(reference):
             raise ValueError("Invalid reference pipeline.")
-        if reference["model"]["name"] != "logistic_regression":
+        if search_space is None and reference["model"]["name"] != "logistic_regression":
             raise ValueError("This ablation requires a logistic regression reference.")
 
         self.client = client
@@ -45,7 +46,16 @@ class GridBoundedBenchmarkClient:
         self.max_call_seconds = max_call_seconds
         self.model_calls = 0
         self.calls = []
-        candidates = random_search_candidates(self.reference, random_seed=0)
+        self.search_space = None
+        if search_space is None:
+            candidates = random_search_candidates(self.reference, random_seed=0)
+        else:
+            from backend.evolution.search_space import validate_classification_search_space
+
+            self.search_space = validate_classification_search_space(search_space)
+            if self.search_space["reference_pipelines"][0] != self.reference:
+                raise ValueError("Reference differs from the declared search space.")
+            candidates = self.search_space["candidates"]
         self.allowed_candidates = deepcopy(candidates)
         self.allowed_hashes = {
             memory_record_hash(candidate) for candidate in candidates
@@ -53,6 +63,7 @@ class GridBoundedBenchmarkClient:
         self.strengths = sorted({
             candidate["model"]["hyperparameters"]["C"]
             for candidate in candidates
+            if candidate["model"]["name"] == "logistic_regression"
         })
 
     @property
@@ -61,6 +72,10 @@ class GridBoundedBenchmarkClient:
         return max(0, self.max_calls - self.model_calls)
 
     def _schema(self, schema):
+        if self.search_space is not None:
+            from backend.evolution.search_space import constrain_classification_schema
+
+            return constrain_classification_schema(schema, self.search_space)
         bounded = deepcopy(schema)
         model = bounded["properties"]["model"]
         if "oneOf" in model:
@@ -127,15 +142,25 @@ class GridBoundedBenchmarkClient:
             timeout_seconds if timeout_seconds is not None
             else self.max_call_seconds,
         )
-        constrained_prompt = (
-            prompt
-            + "\nBenchmark controls: keep logistic regression, all imputation "
-            + "and categorical settings, and max_iter="
-            + str(self.reference["model"]["hyperparameters"]["max_iter"])
-            + ". Change only numeric scaling, C, or class_weight. "
-            + "Allowed C values: " + json.dumps(self.strengths)
-            + ". Return only a complete JSON pipeline."
-        )
+        if self.search_space is None:
+            constrained_prompt = (
+                prompt
+                + "\nBenchmark controls: keep logistic regression, all imputation "
+                + "and categorical settings, and max_iter="
+                + str(self.reference["model"]["hyperparameters"]["max_iter"])
+                + ". Change only numeric scaling, C, or class_weight. "
+                + "Allowed C values: " + json.dumps(self.strengths)
+                + ". Return only a complete JSON pipeline."
+            )
+        if self.search_space is not None:
+            constrained_prompt = (
+                prompt
+                + "\\nBenchmark controls: choose logistic_regression or random_forest. "
+                + "Keep imputation, categorical settings, logistic max_iter, "
+                + "and forest random_state fixed. Allowed grid constraints: "
+                + json.dumps(bounded_schema["allOf"][-1], sort_keys=True)
+                + ". Return only a complete JSON pipeline."
+            )
         started = perf_counter()
         self.model_calls += 1
         response_hash = None
@@ -151,6 +176,10 @@ class GridBoundedBenchmarkClient:
             if (
                 validate_pipeline(candidate)
                 or memory_record_hash(candidate) not in self.allowed_hashes
+                or (
+                    self.search_space is not None
+                    and not validator.is_valid(candidate)
+                )
             ):
                 raise ValueError("The proposal is outside the benchmark grid.")
         except Exception as exc:

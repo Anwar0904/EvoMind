@@ -24,7 +24,14 @@ def _changes(before: dict, after: dict, path: str = "$") -> list[dict]:
     for name in sorted(before):
         old, new = before[name], after[name]
         current = f"{path}.{name}"
-        if isinstance(old, dict) and isinstance(new, dict):
+        if (
+            isinstance(old, dict) and isinstance(new, dict)
+            and set(old) == set(new)
+            and not (
+                current == "$.model"
+                and old.get("name") != new.get("name")
+            )
+        ):
             changes.extend(_changes(old, new, current))
         elif old != new:
             changes.append({

@@ -1937,3 +1937,30 @@ research work. Recorded metadata does not establish improved F1 or generalizatio
 Validation uses normalization tests and mocked integration across all three
 providers, including successful proposals, rejection, budget blocking,
 snapshot independence, and clearing after transport or input failures.
+
+## Shared mixed-model classification search space
+
+The multidataset LLM benchmark supports `--search-space mixed`.
+The default `logistic` mode preserves the existing single-family behavior.
+
+Mixed mode shares one validated grid across random, mutation-only, and
+LLM-guided search. The standard grid includes 20 logistic regression and
+648 random forest configurations. Both reference configurations precede
+offspring or remaining random samples; each strategy requires at least
+two fit attempts per case.
+
+Mutation can replace the complete model family. Lineage records this as
+one `$.model` change. LLM proposals must satisfy the shared grid and
+novelty constraints before evaluation.
+
+Saved mixed search results and checkpoints preserve the grid description
+and identity hash. Resume rejects changed or missing grid bounds.
+The identity hash detects content changes; it is not authentication.
+
+The breast-cancer pilot completed 48 fit attempts and two evaluated Qwen
+proposals. LLM-guided search tied mutation-only search in both cases.
+Neither guided winner had LLM ancestry.
+
+Measured results, controls, source hashes, and remaining research
+limitations are recorded in
+`research/results/mixed_model_llm_ablation_pilot_v1.md`.

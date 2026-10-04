@@ -1,4 +1,4 @@
-from backend.evolution.lineage import validate_generation_lineage
+from backend.evolution.lineage import pipeline_id, validate_generation_lineage
 
 import json
 from copy import deepcopy
@@ -85,6 +85,8 @@ def validate_search_record(record: dict) -> None:
     for generation in record["result"]["history"]:
         validate_generation_lineage(generation)
 
+    _validate_recorded_search_space(record["configuration"], result)
+
 
 def build_search_record(
     result: dict,
@@ -96,6 +98,9 @@ def build_search_record(
     assessment_reference: dict | None = None,
 ) -> dict:
     """Build an independent, versioned snapshot of a returned search."""
+    configuration = deepcopy(configuration)
+    if "search_space" in result:
+        configuration.setdefault("search_space", deepcopy(result["search_space"]))
     record = {
         "schema_version": "1.0",
         "search_id": str(uuid4()) if search_id is None else search_id,
@@ -245,3 +250,33 @@ def load_search_record(
             raise ValueError("Linked searches require an assessment_store.")
         validate_search_assessment(record, assessment_store)
     return record
+
+
+def _validate_recorded_search_space(configuration: dict, result: dict) -> None:
+    """Verify that recorded configurations belong to the declared grid."""
+    from backend.evolution.search_space import validate_classification_space_description
+
+    declared = configuration.get("search_space")
+    recorded = result.get("search_space")
+    if declared is None and recorded is None:
+        return
+    if declared != recorded or declared is None:
+        raise ValueError("Search-space configuration and result differ.")
+    space = validate_classification_space_description(recorded)
+    if result["history"][0]["parents"] != space["reference_pipelines"]:
+        raise ValueError("Recorded initial parents differ from shared-space references.")
+    allowed = {pipeline_id(item) for item in space["candidates"]}
+    pipelines = [result["best_pipeline"]]
+    pipelines.extend(entry["pipeline"] for entry in result["survivors"])
+    for generation in result["history"]:
+        pipelines.extend(generation["parents"])
+        pipelines.extend(generation.get("candidate_pipelines", []))
+        pipelines.extend(
+            entry["pipeline"] for entry in generation["population"]["ranked"]
+        )
+        pipelines.extend(
+            entry["pipeline"] for entry in generation["population"]["failures"]
+        )
+        pipelines.extend(entry["pipeline"] for entry in generation["survivors"])
+    if any(pipeline_id(item) not in allowed for item in pipelines):
+        raise ValueError("Recorded pipeline is outside the declared search space.")

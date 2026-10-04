@@ -2025,6 +2025,10 @@
               }
             }
           }
+        },
+        "search_space": {
+          "type": "object",
+          "minProperties": 1
         }
       }
     },

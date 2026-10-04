@@ -1,3 +1,4 @@
+from backend.evolution.search_space import classification_search_space, describe_classification_search_space
 import argparse
 from copy import deepcopy
 import json
@@ -31,6 +32,9 @@ def parse_args(argv=None):
     parser.add_argument("--datasets", nargs="+", choices=LOADERS, default=["iris"])
     parser.add_argument("--seeds", nargs="+", type=int, default=[17, 23])
     parser.add_argument("--max-evaluations", type=int, default=4)
+    parser.add_argument(
+        "--search-space", choices=("logistic", "mixed"), default="logistic",
+    )
     parser.add_argument("--total-max-evaluations", type=int, default=24)
     parser.add_argument("--max-llm-calls", type=int, default=1)
     parser.add_argument("--total-max-llm-calls", type=int, default=2)
@@ -58,6 +62,8 @@ def parse_args(argv=None):
         parser.error("Seeds must be unsigned 32-bit integers.")
     if not 1 <= args.max_evaluations <= 1000:
         parser.error("Fit cap per strategy must be between 1 and 1000.")
+    if args.search_space == "mixed" and args.max_evaluations < 2:
+        parser.error("Mixed search requires at least two fits per strategy.")
     if not 1 <= args.max_llm_calls <= 10:
         parser.error("LLM-call cap per case must be between 1 and 10.")
     if not args.model.strip() or not isfinite(args.timeout) or args.timeout <= 0:
@@ -134,6 +140,18 @@ def run_benchmark(args):
         Path("contracts/examples/pipeline.v1.json").read_text(encoding="utf-8")
     )
     reference["model"]["hyperparameters"]["max_iter"] = 5000
+    space = (
+        classification_search_space(reference, forest_random_state=42)
+        if args.search_space == "mixed" else None
+    )
+    initial_parents = (
+        [deepcopy(reference)] if space is None
+        else deepcopy(space["reference_pipelines"])
+    )
+    space_options = {} if space is None else {"search_space": space}
+    space_description = (
+        None if space is None else describe_classification_search_space(space)
+    )
     destination = Path("artifacts/evaluations/multidataset_llm_ablations") / str(uuid4())
     destination.mkdir(parents=True, exist_ok=False)
     cases = []
@@ -153,21 +171,22 @@ def run_benchmark(args):
             provider,
             reference, max_calls=args.max_llm_calls,
             max_call_seconds=args.timeout,
+            **deepcopy(space_options),
         )
         results = {
             "random": run_random_search(
                 deepcopy(reference), X.copy(deep=True), y.copy(deep=True),
-                sampling_seed=seed, **deepcopy(controls),
+                sampling_seed=seed, **deepcopy(controls), **deepcopy(space_options),
             ),
         }
         for strategy, proposal_client in (
             ("mutation_only", None), ("llm_guided", client)
         ):
             results[strategy] = run_population_search(
-                [deepcopy(reference)], X.copy(deep=True), y.copy(deep=True),
+                deepcopy(initial_parents), X.copy(deep=True), y.copy(deep=True),
                 offspring_per_parent=2, survivor_count=2,
                 max_generations=10, llm_client=proposal_client,
-                **deepcopy(controls),
+                **deepcopy(controls), **deepcopy(space_options),
             )
         scores = {}
         for strategy, result in results.items():
@@ -191,6 +210,12 @@ def run_benchmark(args):
             "reserved_test_rows": reserved_rows,
             "data_preparation": deepcopy(preparation),
             "reference_pipeline": deepcopy(reference),
+            **(
+                {} if space_description is None else {
+                    "search_space": deepcopy(space_description),
+                    "initial_parents": deepcopy(initial_parents),
+                }
+            ),
             "controls": deepcopy(controls),
             "strategies": results,
             "best_f1_macro": scores,
@@ -222,6 +247,11 @@ def run_benchmark(args):
     report = {
         "schema_version": "1.0",
         "study": "multidataset_llm_search_ablation",
+        "search_space_mode": args.search_space,
+        **(
+            {} if space_description is None
+            else {"search_space": deepcopy(space_description)}
+        ),
         "guidance_variant": "cache_generation_exclusion_and_call_scheduling",
         "cases": cases,
         "summaries": summarize(cases),

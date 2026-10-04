@@ -14,6 +14,8 @@ from backend.evolution.search import run_population_search
 from scripts.benchmark_search_baselines import prepare_dataset
 from backend.ai.benchmark_client import GridBoundedBenchmarkClient
 from backend.ai.ollama import OllamaClient
+from backend.ai.llm_provenance import collect_llm_runtime_provenance
+from backend.ai.ollama import _validated_generation_options
 
 LOADERS = {
     "iris": load_iris,
@@ -33,11 +35,16 @@ def parse_args(argv=None):
     parser.add_argument("--total-max-llm-calls", type=int, default=2)
     parser.add_argument("--model", default="qwen2.5:3b")
     parser.add_argument("--timeout", type=float, default=300)
+    parser.add_argument("--generation-options", type=json.loads, default=None, help="Optional JSON object of Ollama generation settings.")
     parser.add_argument(
         "--duplicate-policy", choices=("reject", "unique_features"),
         default="reject",
     )
     args = parser.parse_args(argv)
+    try:
+        args.generation_options = _validated_generation_options(args.generation_options)
+    except ValueError as exc:
+        parser.error(str(exc))
     from math import isfinite
     if len(set(args.datasets)) != len(args.datasets):
         parser.error("Datasets must be unique.")
@@ -136,8 +143,10 @@ def run_benchmark(args):
             "max_evaluations": args.max_evaluations,
             "search_timeout_seconds": 600,
         }
+        provider = OllamaClient(model=args.model, timeout_seconds=args.timeout, generation_options=args.generation_options)
+        runtime_provenance = collect_llm_runtime_provenance(provider)
         client = GridBoundedBenchmarkClient(
-            OllamaClient(model=args.model, timeout_seconds=args.timeout),
+            provider,
             reference, max_calls=args.max_llm_calls,
             max_call_seconds=args.timeout,
         )
@@ -182,6 +191,7 @@ def run_benchmark(args):
             "strategies": results,
             "best_f1_macro": scores,
             "llm": {
+                "runtime_provenance": deepcopy(runtime_provenance),
                 "model_requested": args.model,
                 "max_calls": args.max_llm_calls,
                 "max_call_seconds": args.timeout,

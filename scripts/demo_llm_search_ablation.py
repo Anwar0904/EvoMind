@@ -10,6 +10,8 @@ from sklearn.model_selection import train_test_split
 from backend.agents.data_scientist import assess_classification_dataset
 from backend.evolution.random_search import run_random_search
 from backend.evolution.search import run_population_search
+from backend.ai.llm_provenance import collect_llm_runtime_provenance
+from backend.ai.ollama import _validated_generation_options
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,8 +21,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="qwen2.5:3b")
     parser.add_argument("--timeout", type=float, default=300)
+    parser.add_argument("--generation-options", type=json.loads, default=None, help="Optional JSON object of Ollama generation settings.")
     parser.add_argument("--max-llm-calls", type=int, default=2)
     args = parser.parse_args()
+    try:
+        args.generation_options = _validated_generation_options(args.generation_options)
+    except ValueError as exc:
+        parser.error(str(exc))
     dataset = load_breast_cancer(as_frame=True)
     X, X_test, y, y_test = train_test_split(
         dataset.data, dataset.target,
@@ -52,8 +59,10 @@ def main():
     from backend.ai.ollama import OllamaClient
 
     controls["search_timeout_seconds"] = 600
+    provider = OllamaClient(model=args.model, timeout_seconds=args.timeout, generation_options=args.generation_options)
+    runtime_provenance = collect_llm_runtime_provenance(provider)
     client = GridBoundedBenchmarkClient(
-        OllamaClient(model=args.model, timeout_seconds=args.timeout),
+        provider,
         reference, max_calls=args.max_llm_calls,
         max_call_seconds=args.timeout,
     )
@@ -116,6 +125,7 @@ def main():
         "actual_fit_evaluations": total,
         "total_fit_cap": 24,
         "llm": {
+            "runtime_provenance": deepcopy(runtime_provenance),
             "model_requested": args.model,
             "max_calls": client.max_calls,
             "actual_model_calls": client.model_calls,

@@ -14,6 +14,7 @@ class OllamaClient:
     model: str
     base_url: str = "http://127.0.0.1:11434"
     timeout_seconds: float = 60.0
+    generation_options: dict | None = None
 
     def generate(
         self,
@@ -45,6 +46,9 @@ class OllamaClient:
             "prompt": prompt,
             "stream": False,
         }
+        options = _validated_generation_options(self.generation_options)
+        if options is not None:
+            payload["options"] = options
         if schema is not None:
             payload["format"] = schema
         body = json.dumps(payload).encode("utf-8")
@@ -65,3 +69,61 @@ class OllamaClient:
         if not isinstance(answer, str):
             raise OllamaError("Ollama returned a response in an unexpected format.")
         return answer
+
+
+def _validated_generation_options(options: dict | None) -> dict | None:
+    """Validate EvoMind's bounded subset of Ollama generation options."""
+    from copy import deepcopy
+
+    if options is None:
+        return None
+    if not isinstance(options, dict):
+        raise ValueError("Generation options must be a dictionary.")
+    allowed = {"temperature", "seed", "num_predict", "num_ctx"}
+    if set(options) - allowed:
+        raise ValueError("Unsupported generation option.")
+    if "temperature" in options:
+        value = options["temperature"]
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not isfinite(value)
+            or not 0 <= value <= 2
+        ):
+            raise ValueError("Temperature must be finite and between 0 and 2.")
+    ranges = {
+        "seed": (0, 2**32 - 1),
+        "num_predict": (1, 8192),
+        "num_ctx": (256, 32768),
+    }
+    for name, (minimum, maximum) in ranges.items():
+        if name in options:
+            value = options[name]
+            if type(value) is not int or not minimum <= value <= maximum:
+                raise ValueError(f"{name} is outside EvoMind's permitted range.")
+    return deepcopy(options)
+
+
+def describe_ollama_configuration(client: OllamaClient) -> dict:
+    """Describe requested settings without making a provider request."""
+    if not isinstance(client, OllamaClient):
+        raise ValueError("Expected an OllamaClient.")
+    if not isinstance(client.model, str) or not client.model.strip():
+        raise ValueError("A model name is required.")
+    timeout = client.timeout_seconds
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError("Timeout must be positive and finite.")
+    options = _validated_generation_options(client.generation_options)
+    return {
+        "provider": "ollama",
+        "model_requested": client.model,
+        "timeout_seconds": timeout,
+        "generation_options_requested": options,
+        "unspecified_options": "provider_or_model_defaults",
+        "stream": False,
+    }

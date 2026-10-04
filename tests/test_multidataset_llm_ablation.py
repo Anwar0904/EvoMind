@@ -152,9 +152,27 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
                         benchmark, "GridBoundedBenchmarkClient",
                         side_effect=clients,
                     ))
+                    provenance_snapshot = {
+                        "schema_version": "1.0",
+                        "model_identity": {"status": "unavailable"},
+                    }
+                    provenance = stack.enter_context(patch.object(
+                        benchmark, "collect_llm_runtime_provenance",
+                        side_effect=lambda *a, **k: deepcopy(provenance_snapshot),
+                    ))
                     stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
                     report = benchmark.run_benchmark(args)
                 self.assertEqual(provider.call_count, 2)
+                self.assertEqual(provenance.call_count, 2)
+                for call in provenance.call_args_list:
+                    self.assertIs(call.args[0], provider.return_value)
+                for call in provider.call_args_list:
+                    self.assertIsNone(call.kwargs["generation_options"])
+                for case in report["cases"]:
+                    self.assertEqual(
+                        case["llm"]["runtime_provenance"],
+                        provenance_snapshot,
+                    )
                 self.assertEqual(wrapper.call_count, 2)
                 self.assertEqual(report["actual_fit_evaluations"], 20)
                 self.assertEqual(report["actual_model_calls"], 2)
@@ -189,6 +207,26 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
                     self.assertEqual(report["cases"][index]["reserved_test_rows"], 30)
             finally:
                 os.chdir(original_directory)
+
+    def test_explicit_generation_options_are_parsed(self):
+        args = benchmark.parse_args([
+            "--generation-options",
+            '{"temperature": 0, "seed": 17, "num_predict": 512}',
+        ])
+        self.assertEqual(args.generation_options, {
+            "temperature": 0, "seed": 17, "num_predict": 512,
+        })
+
+    def test_invalid_generation_options_start_no_provider(self):
+        with patch.object(benchmark, "OllamaClient") as provider:
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as caught:
+                    benchmark.parse_args([
+                        "--generation-options", '{"temperature": true}',
+                    ])
+        self.assertEqual(caught.exception.code, 2)
+        provider.assert_not_called()
+
 
 
 if __name__ == "__main__":

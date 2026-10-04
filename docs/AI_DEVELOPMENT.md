@@ -1816,3 +1816,35 @@ The measured nine-case analysis found 16 admitted proposals:
 See research/results/llm_proposal_attribution_v1.md for winner provenance,
 participation counts, reproduction and limitations.
 Recorded ancestry must not be described as a causal treatment effect.
+
+## LLM runtime provenance
+
+OllamaClient accepts optional generation_options for temperature, seed,
+num_predict, and num_ctx. EvoMind validates these controls before requests.
+Omitting options preserves provider or model defaults. Accepted bounds
+are EvoMind policy limits, not every model's supported capacity.
+
+Both LLM ablation scripts accept --generation-options as a JSON object.
+Requested settings reach the provider and are recorded in saved runtime
+snapshots. Historical reports remain unchanged. Changing these settings
+defines a different experimental configuration.
+
+collect_llm_runtime_provenance reads GET /api/tags with a bounded timeout.
+It records the installed model name, digest, selected model details,
+UTC collection time, requested settings, code provenance, and runtime
+environment. Missing or invalid metadata never produces a fabricated digest.
+
+Run the metadata-only demo:
+
+    python -m scripts.demo_llm_runtime_provenance --model qwen2.5:3b
+
+An optional argument for either LLM ablation script is:
+
+    --generation-options '{"temperature": 0, "seed": 17, "num_predict": 512, "num_ctx": 4096}'
+
+The snapshot does not attest which model served a later generation request.
+The Ollama server version and unspecified effective defaults are not captured.
+A dirty commit does not identify all executed source contents. Recorded
+settings and seeds do not guarantee identical responses, higher scores,
+or generalization. Metadata lookup time is separate from generation-call
+timing and does not consume the model-call budget.

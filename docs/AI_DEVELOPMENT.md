@@ -1996,3 +1996,41 @@ Current scope is explicit-target classification with CSV text and numeric
 features. Automatic target inference, regression, Excel ingestion,
 datetime feature engineering, and grouped/chronological splitting remain
 future work. These checks do not certify absence of leakage.
+
+## Bounded search over prepared CSV data
+
+`run_csv_classification_search` connects CSV preparation to random,
+mutation-only, or LLM-guided search over the shared mixed-model grid.
+
+Only eligible development assessments proceed. Blocked or review-required
+data starts no search or bounded provider wrapper. Search receives
+development rows and the recommended feature selection; reserved test
+rows are excluded.
+
+Each invocation runs one strategy. Fit caps range from 2 to 1000,
+with explicit per-fit and search timeouts. These are upper bounds,
+not guarantees that every permitted fit will execute.
+
+LLM-guided search requires an explicit client, wrapped with grid constraints,
+a call cap, and a per-call timeout. Available provider response metadata
+is retained in call records. Clients are rejected for other strategies.
+
+Example command:
+
+    python -m scripts.demo_csv_search --csv datasets/local/example.csv --target outcome --numeric-columns age income --strategy mutation_only --max-evaluations 8
+
+The CLI defaults to mutation-only and constructs no provider client for it.
+Saved reports include preparation provenance, development assessment,
+grid identity, controls, search results, actual fit/call counts, code
+provenance, and runtime environment. JSON readback is verified.
+
+Validation includes mocked tests of all three strategies, eligibility
+blocking, partition separation, call caps, and returned fit counts.
+A synthetic CSV smoke test completed two random-search fits and two
+mutation-only fits, with zero provider calls and shared partitions/grid.
+The source CSV remained unchanged.
+
+This smoke test establishes execution and accounting, not comparative
+research performance. Live LLM-guided CSV execution has not been validated
+by this smoke test. Reserved-test evaluation and promotion are not
+performed. CSV search checkpoint/resume is not exposed by this wrapper.

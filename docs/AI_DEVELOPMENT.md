@@ -1704,3 +1704,236 @@ Measured results and limitations:
 All 144 fits were used. Random search won two paired runs; seven tied.
 Mutation-only evolution showed no observed advantage in this pilot.
 No LLM-guided strategy was evaluated. Reserved test rows remained excluded.
+
+## Grid-bounded LLM search ablation
+
+`GridBoundedBenchmarkClient` restricts logistic regression proposals to
+the reference's reachable mutation grid, keeping max_iter and model family
+fixed. It constrains the response schema and independently checks returned
+pipelines. Out-of-grid responses are rejected without repair.
+
+The client caps actual provider calls and per-call timeouts. It records
+valid responses, failures, budget-exhausted requests, response hashes,
+original prompt hashes, and model-call durations. Valid proposals can
+still duplicate existing candidates. Budget-exhausted search attempts
+do not create additional provider calls.
+
+Run:
+
+    python -m scripts.demo_llm_search_ablation --model qwen2.5:3b --timeout 300 --max-llm-calls 2
+
+The pilot gives random, mutation-only, and LLM-guided search eight fits
+each and a common 600-second search cap. Its two valid model responses
+included one duplicate and one new candidate. All three strategies reached
+the same best development macro F1; model calls added 75.33 seconds.
+
+Measured evidence and limitations:
+`research/results/llm_search_ablation_pilot_v1.md`.
+
+This is a one-dataset, one-seed pilot. It does not establish an LLM benefit
+or generalization. Reserved test rows remain excluded; promotion is disabled.
+
+## Measured feedback and novelty constraints
+
+LLM search feedback includes bounded best converged results, recent
+measurements, and recent failed evaluations, with complete cache counts.
+Non-converged fits remain visible but are excluded from the best-results
+list. Feedback contains pipeline specifications and measured summaries.
+
+`generate_llm_offspring` accepts excluded pipelines. Core search supplies
+both measured and failed caches. The response schema excludes those
+pipelines, current parents, and earlier accepted proposals from the same
+call. Python duplicate checking remains active. Unevaluated mutation
+siblings can still be duplicates during population assembly.
+
+The existing model-call, evaluation, and deadline budgets remain unchanged.
+No automatic retry or fabricated score is introduced.
+
+The controlled repeat retained the original reference and fit controls.
+All three strategies again reached macro F1 of 0.97652219. Recorded model
+calls took 143.90 seconds. This validates execution of the richer guidance,
+not a demonstrated score improvement.
+
+Measured evidence:
+`research/results/llm_feedback_history_pilot_v1.md`.
+
+## LLM novelty and call scheduling
+
+LLM proposal exclusions now include measured and failed caches plus the
+current generation's pipelines. The grid-bounded benchmark client checks
+whether any permitted response remains before starting a provider call.
+
+The client exposes remaining_calls. Offspring generation stops requesting
+proposals when that budget reaches zero; clients without this capability
+retain their existing behavior. Unattempted parents are reported by the
+offspring helper. Provider failures remain recorded as failed attempts.
+
+LLM lineage respects skipped_duplicate proposal status, including
+duplicates known from earlier generations.
+
+The measured pilot and the distinction between its original trace and
+subsequent fixes are documented in
+research/results/llm_novelty_efficiency_pilot_v1.md.
+It showed no best-score improvement and does not establish a speed benefit.
+
+## Multidataset LLM search ablation
+
+scripts/benchmark_llm_search_ablation.py compares random, mutation-only,
+and LLM-guided search using declared per-case and whole-study fit/call caps.
+Every dataset/seed assessment is checked before any search starts.
+Duplicate preparation reuses the existing explicit benchmark policy.
+
+Each case saves full strategy results and provider-call records.
+Paired summaries remain separate by dataset and baseline.
+Reserved test rows remain outside search and evaluation.
+
+The measured pilot completed 216 fits and 18 provider calls.
+Its LLM-guided arm won once against random search and twice against
+mutation-only search. The breast-cancer seed-17 winner was a mutation of
+the reference, rather than either LLM proposal. Arm-level performance
+must therefore be distinguished from direct proposal attribution.
+
+See research/results/multidataset_llm_ablation_pilot_v1.md for scores,
+cost, provenance, reproduction, and limitations.
+
+## Read-only LLM proposal attribution
+
+backend/evolution/llm_attribution.py reconstructs proposal admission,
+recorded evaluation outcomes, first introductions and descendant ancestry
+from complete population-search histories starting at generation 1.
+
+Cached outcomes are counted once. Completed, failed and unrecorded
+evaluations remain distinct. Nonconvergence is preserved alongside metrics.
+History gaps and inconsistent records are handled explicitly.
+
+scripts/demo_llm_attribution.py reads a saved multidataset benchmark,
+writes a separate finite JSON report, checks readback and verifies that
+the source benchmark content has not changed. It performs no searches,
+fitting or provider requests.
+
+The measured nine-case analysis found 16 admitted proposals:
+14 completed evaluations and two without recorded evaluation.
+See research/results/llm_proposal_attribution_v1.md for winner provenance,
+participation counts, reproduction and limitations.
+Recorded ancestry must not be described as a causal treatment effect.
+
+## LLM runtime provenance
+
+OllamaClient accepts optional generation_options for temperature, seed,
+num_predict, and num_ctx. EvoMind validates these controls before requests.
+Omitting options preserves provider or model defaults. Accepted bounds
+are EvoMind policy limits, not every model's supported capacity.
+
+Both LLM ablation scripts accept --generation-options as a JSON object.
+Requested settings reach the provider and are recorded in saved runtime
+snapshots. Historical reports remain unchanged. Changing these settings
+defines a different experimental configuration.
+
+collect_llm_runtime_provenance reads GET /api/tags with a bounded timeout.
+It records the installed model name, digest, selected model details,
+UTC collection time, requested settings, code provenance, and runtime
+environment. Missing or invalid metadata never produces a fabricated digest.
+
+Run the metadata-only demo:
+
+    python -m scripts.demo_llm_runtime_provenance --model qwen2.5:3b
+
+An optional argument for either LLM ablation script is:
+
+    --generation-options '{"temperature": 0, "seed": 17, "num_predict": 512, "num_ctx": 4096}'
+
+The snapshot does not attest which model served a later generation request.
+The Ollama server version and unspecified effective defaults are not captured.
+A dirty commit does not identify all executed source contents. Recorded
+settings and seeds do not guarantee identical responses, higher scores,
+or generalization. Metadata lookup time is separate from generation-call
+timing and does not consume the model-call budget.
+
+## Hosted LLM providers
+
+OpenAIClient and AnthropicClient implement the existing LLMClient interface
+using Python's standard HTTP library. No provider SDK is required.
+OpenAI uses POST /v1/responses; Anthropic uses POST /v1/messages.
+Adapters request non-streaming text without tools or automatic retries.
+OpenAI requests set store=false; this is not a claim of zero data retention.
+
+create_llm_client selects ollama, openai, or anthropic. Hosted credentials
+come from OPENAI_API_KEY or ANTHROPIC_API_KEY in the process environment.
+The factory does not read .env files. Credentials are excluded from client
+repr and recorded provenance. Returned transport errors use generic messages
+without exposing provider response bodies or credentials.
+
+Both LLM ablation scripts accept --provider. Ollama remains the default.
+Hosted providers require an explicit --model and accept --max-output-tokens
+between 1 and 8192, defaulting to 1024. Ollama generation-options cannot
+be applied to hosted providers; Ollama uses num_predict instead.
+
+Inspect available controls without issuing requests:
+
+    python -m scripts.benchmark_llm_search_ablation --help
+    python -m scripts.demo_llm_search_ablation --help
+
+The multidataset benchmark completes dataset preflight before constructing
+the provider. Provider construction and credential validation occur before
+any strategy runs. One provider configuration and provenance snapshot are
+shared across cases; each case receives its own grid-bounded call budget.
+The single-dataset demo also constructs its provider before search execution.
+
+Hosted adapters append the full JSON Schema to the prompt and validate
+returned JSON locally, including novelty exclusions. They do not use native
+server-enforced JSON Schema in this implementation. Ollama uses its native
+format request. This difference must be reported in cross-provider studies.
+
+Incomplete, unsupported, empty, malformed, or schema-invalid responses are
+rejected. Hosted token caps bound output, not total input size or dollar cost.
+Provider-reported token usage and resolved response model identity are not
+captured by the current provenance collector. Hosted identity is marked
+not_observed; no model digest is invented.
+
+Validation so far uses mocked HTTP responses, factory tests, and proposal
+integration tests with the existing grid validator and call scheduler.
+No live OpenAI or Anthropic performance experiment has been performed.
+Adapter support does not establish that either provider improves scores.
+Historical Qwen results and their experimental configurations remain unchanged.
+
+## Provider response metadata
+
+OllamaClient, OpenAIClient, and AnthropicClient expose an independent
+last_response_metadata snapshot. Each generation attempt clears the
+previous snapshot before validating inputs or contacting the provider.
+
+Metadata is captured from a received response before proposal validation.
+A rejected or incomplete response can therefore retain reported usage.
+A transport failure with no response has no response metadata. Clients
+are used sequentially; concurrent calls must use separate client instances.
+
+GridBoundedBenchmarkClient copies the snapshot into each call record under
+provider_response_metadata. Calls blocked before provider execution record
+null. Saved ablation reports already contain these call records, so no
+historical report is rewritten.
+
+The normalizer retains only selected metadata fields, excluding prompts,
+response text, and API credentials. Fields include provider-reported model
+name, response ID when available, completion reason, and token usage.
+Provider-reported model names are not independently verified model identity.
+
+OpenAI input, output, total, cached, cache-write, and reasoning counts remain
+separate. Anthropic input, output, cache-read, cache-creation, cache-duration,
+and thinking categories remain separate; no combined total is invented.
+Ollama prompt_eval_count and eval_count retain their original names.
+Ollama provider durations retain their reported nanosecond units, separately
+from benchmark wall-clock duration_seconds.
+
+Missing counts remain null rather than zero. Invalid counts are flagged.
+Available, partial, unavailable, and invalid usage statuses make completeness
+explicit. dollar_cost remains null: token counts alone do not establish
+billing cost. Failed requests without returned usage may still incur costs.
+
+Runtime provenance remains a pre-request configuration snapshot. Response
+metadata is a separate per-call record. Pricing-aware cost accounting,
+live hosted-provider validation, and performance comparisons remain future
+research work. Recorded metadata does not establish improved F1 or generalization.
+
+Validation uses normalization tests and mocked integration across all three
+providers, including successful proposals, rejection, budget blocking,
+snapshot independence, and clearing after transport or input failures.

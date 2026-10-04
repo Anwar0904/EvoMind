@@ -85,6 +85,10 @@ def validate_search_checkpoint(record: dict) -> None:
         "evaluation_protocol_id": record["evaluation_protocol_id"],
         "configuration": record["configuration"],
         "result": {
+            **(
+                {} if "search_space" not in state
+                else {"search_space": deepcopy(state["search_space"])}
+            ),
             "best_pipeline": state["survivors"][0]["pipeline"],
             "survivors": state["survivors"],
             "history": history,
@@ -150,6 +154,9 @@ def build_search_checkpoint(
     checkpoint_id = checkpoint_identity(
         search_id, state.get("completed_generations")
     )
+    configuration = deepcopy(configuration)
+    if "search_space" in state:
+        configuration.setdefault("search_space", deepcopy(state["search_space"]))
     record = {
         "schema_version": "1.0",
         "checkpoint_id": checkpoint_id,

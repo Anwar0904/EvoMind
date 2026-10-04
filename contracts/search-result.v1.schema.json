@@ -1554,6 +1554,10 @@
         "duration_seconds": {
           "type": "number",
           "minimum": 0
+        },
+        "search_space": {
+          "type": "object",
+          "minProperties": 1
         }
       }
     },

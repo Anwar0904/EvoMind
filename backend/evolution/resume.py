@@ -25,6 +25,7 @@ OPTIONAL_SETTINGS = {
     "crossover_per_pair": 0,
     "max_evaluations": None,
     "search_timeout_seconds": None,
+    "search_space": None,
 }
 
 

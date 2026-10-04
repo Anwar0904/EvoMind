@@ -1937,3 +1937,100 @@ research work. Recorded metadata does not establish improved F1 or generalizatio
 Validation uses normalization tests and mocked integration across all three
 providers, including successful proposals, rejection, budget blocking,
 snapshot independence, and clearing after transport or input failures.
+
+## Shared mixed-model classification search space
+
+The multidataset LLM benchmark supports `--search-space mixed`.
+The default `logistic` mode preserves the existing single-family behavior.
+
+Mixed mode shares one validated grid across random, mutation-only, and
+LLM-guided search. The standard grid includes 20 logistic regression and
+648 random forest configurations. Both reference configurations precede
+offspring or remaining random samples; each strategy requires at least
+two fit attempts per case.
+
+Mutation can replace the complete model family. Lineage records this as
+one `$.model` change. LLM proposals must satisfy the shared grid and
+novelty constraints before evaluation.
+
+Saved mixed search results and checkpoints preserve the grid description
+and identity hash. Resume rejects changed or missing grid bounds.
+The identity hash detects content changes; it is not authentication.
+
+The breast-cancer pilot completed 48 fit attempts and two evaluated Qwen
+proposals. LLM-guided search tied mutation-only search in both cases.
+Neither guided winner had LLM ancestry.
+
+Measured results, controls, source hashes, and remaining research
+limitations are recorded in
+`research/results/mixed_model_llm_ablation_pilot_v1.md`.
+
+## Local classification CSV ingestion
+
+The CSV loader supports bounded, uncompressed UTF-8 files with an explicit
+target column. It preserves text, leading zeros, and literal NA/null.
+Only empty fields become missing. Invalid headers, malformed rows,
+missing targets, and single-class targets are rejected.
+
+Default limits: 10 MiB, 100,000 data rows, and 256 columns.
+Provenance records source-byte SHA-256, parser settings, configured limits,
+and the parsed-data fingerprint. Loading does not authorize search.
+
+Numeric conversion requires explicit feature names. Invalid or nonfinite
+numeric values are rejected. Missing values remain missing and target
+labels stay unchanged. Original and converted fingerprints are recorded.
+
+Preparation reserves a stratified test partition, then assesses development
+rows only. Test inputs remain separate. Blocked and review-required
+statuses remain visible. No preprocessing estimators or models are fitted.
+
+Example command:
+
+    python -m scripts.demo_classification_csv --csv datasets/local/example.csv --target outcome --numeric-columns age income
+
+The demo saves a finite JSON report and verifies readback.
+Reports include development-profile summaries; keep sensitive datasets
+and reports out of public Git history.
+
+Current scope is explicit-target classification with CSV text and numeric
+features. Automatic target inference, regression, Excel ingestion,
+datetime feature engineering, and grouped/chronological splitting remain
+future work. These checks do not certify absence of leakage.
+
+## Bounded search over prepared CSV data
+
+`run_csv_classification_search` connects CSV preparation to random,
+mutation-only, or LLM-guided search over the shared mixed-model grid.
+
+Only eligible development assessments proceed. Blocked or review-required
+data starts no search or bounded provider wrapper. Search receives
+development rows and the recommended feature selection; reserved test
+rows are excluded.
+
+Each invocation runs one strategy. Fit caps range from 2 to 1000,
+with explicit per-fit and search timeouts. These are upper bounds,
+not guarantees that every permitted fit will execute.
+
+LLM-guided search requires an explicit client, wrapped with grid constraints,
+a call cap, and a per-call timeout. Available provider response metadata
+is retained in call records. Clients are rejected for other strategies.
+
+Example command:
+
+    python -m scripts.demo_csv_search --csv datasets/local/example.csv --target outcome --numeric-columns age income --strategy mutation_only --max-evaluations 8
+
+The CLI defaults to mutation-only and constructs no provider client for it.
+Saved reports include preparation provenance, development assessment,
+grid identity, controls, search results, actual fit/call counts, code
+provenance, and runtime environment. JSON readback is verified.
+
+Validation includes mocked tests of all three strategies, eligibility
+blocking, partition separation, call caps, and returned fit counts.
+A synthetic CSV smoke test completed two random-search fits and two
+mutation-only fits, with zero provider calls and shared partitions/grid.
+The source CSV remained unchanged.
+
+This smoke test establishes execution and accounting, not comparative
+research performance. Live LLM-guided CSV execution has not been validated
+by this smoke test. Reserved-test evaluation and promotion are not
+performed. CSV search checkpoint/resume is not exposed by this wrapper.

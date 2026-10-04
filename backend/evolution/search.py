@@ -44,6 +44,7 @@ def run_population_search(
     on_checkpoint: Callable[[dict], None] | None = None,
     resume_checkpoint: dict | None = None,
     assessment_store: LocalMemoryStore | None = None,
+    search_space: dict | None = None,
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
 
@@ -91,6 +92,25 @@ def run_population_search(
         raise ValueError("search_timeout_seconds must be positive and finite.")
 
 
+    space_description = None
+    allowed_pipeline_keys = None
+    if search_space is not None:
+        from backend.evolution.search_space import (
+            ClassificationSpaceClient,
+            describe_classification_search_space,
+            validate_classification_search_space,
+        )
+
+        search_space = validate_classification_search_space(search_space)
+        space_description = describe_classification_search_space(search_space)
+        if initial_parents != search_space["reference_pipelines"]:
+            raise ValueError("Initial parents differ from shared-space references.")
+        allowed_pipeline_keys = {
+            _pipeline_key(item) for item in search_space["candidates"]
+        }
+        if llm_client is not None:
+            llm_client = ClassificationSpaceClient(llm_client, search_space)
+
     restored = None
     if resume_checkpoint is not None:
         if llm_client is not None:
@@ -115,6 +135,7 @@ def run_population_search(
                 "crossover_per_pair": crossover_per_pair,
                 "max_evaluations": max_evaluations,
                 "search_timeout_seconds": search_timeout_seconds,
+                "search_space": deepcopy(space_description),
             },
         )
 
@@ -149,6 +170,14 @@ def run_population_search(
             for entry in restored["failed"]
         }
     )
+    if allowed_pipeline_keys is not None and restored is not None:
+        recorded = [
+            *parents,
+            *[entry["pipeline"] for entry in measured.values()],
+            *[entry["pipeline"] for entry in failed.values()],
+        ]
+        if any(_pipeline_key(item) not in allowed_pipeline_keys for item in recorded):
+            raise ValueError("Checkpoint contains an outside-grid pipeline.")
     history = [] if restored is None else restored["history"]
     first_generation = (
         1 if restored is None else restored["completed_generations"] + 1
@@ -173,7 +202,7 @@ def run_population_search(
             stop_reason = "search_timeout"
             break
         lineage = []
-        population = build_next_population(parents, offspring_per_parent=offspring_per_parent, crossover_per_pair=crossover_per_pair, random_seed=random_seed + generation - 1, lineage=lineage)
+        population = build_next_population(parents, offspring_per_parent=offspring_per_parent, crossover_per_pair=crossover_per_pair, random_seed=random_seed + generation - 1, lineage=lineage, **({} if search_space is None else {"search_space": search_space}))
         llm_attempts = []
         if llm_client is not None:
             previous = build_llm_feedback(list(measured.values()), list(failed.values()))
@@ -213,6 +242,11 @@ def run_population_search(
                 _pipeline_key(pipeline): pipeline
                 for pipeline in [*population, *proposals["candidates"]]
             }.values())
+
+        if allowed_pipeline_keys is not None and any(
+            _pipeline_key(item) not in allowed_pipeline_keys for item in population
+        ):
+            raise ValueError("Generated population is outside the shared grid.")
 
         pending = [
             pipeline for pipeline in population
@@ -289,6 +323,10 @@ def run_population_search(
         if on_checkpoint is not None:
             on_checkpoint(deepcopy({
                 "environment": deepcopy(search_environment),
+                **(
+                    {} if space_description is None
+                    else {"search_space": deepcopy(space_description)}
+                ),
                 "completed_generations": generation,
                 "history": history,
                 "measured": list(measured.values()),
@@ -317,6 +355,10 @@ def run_population_search(
         )
 
     return {
+        **(
+            {} if space_description is None
+            else {"search_space": deepcopy(space_description)}
+        ),
         "best_pipeline": deepcopy(survivors[0]["pipeline"]),
         "survivors": deepcopy(survivors),
         "history": history,

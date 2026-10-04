@@ -111,8 +111,7 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
             self.assertIsNone(summary["mean_llm_minus_baseline"])
             self.assertIsNone(summary["sample_std_delta"])
 
-    def test_three_arms_share_controls_and_saved_counts_match(self):
-        args = self.args()
+    def _assert_three_arms_share_controls(self, args):
         random_result = {
             "total_evaluations": 4, "best_metrics": {"f1_macro": 0.75},
         }
@@ -202,6 +201,26 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
                         self.assertEqual(
                             mutation.kwargs[key], guided.kwargs[key]
                         )
+                    if args.search_space == "mixed":
+                        space = random_call.kwargs["search_space"]
+                        self.assertEqual(space, mutation.kwargs["search_space"])
+                        self.assertEqual(space, guided.kwargs["search_space"])
+                        self.assertEqual(
+                            space, wrapper.call_args_list[index].kwargs["search_space"],
+                        )
+                        self.assertEqual(
+                            mutation.args[0], space["reference_pipelines"],
+                        )
+                        self.assertEqual(guided.args[0], mutation.args[0])
+                        self.assertEqual(
+                            report["cases"][index]["initial_parents"],
+                            mutation.args[0],
+                        )
+                        self.assertEqual(
+                            report["cases"][index]["search_space"],
+                            report["search_space"],
+                        )
+                        self.assertEqual(report["search_space_mode"], "mixed")
                     self.assertEqual(random_call.kwargs["sampling_seed"], seed)
                     self.assertEqual(len(random_call.args[1]), 119)
                     self.assertEqual(report["cases"][index]["reserved_test_rows"], 30)
@@ -256,6 +275,20 @@ class MultidatasetLLMAblationTests(unittest.TestCase):
                         benchmark.run_benchmark(args)
         random.assert_not_called()
         evolution.assert_not_called()
+
+
+    def test_three_arms_share_controls_and_saved_counts_match(self):
+        self._assert_three_arms_share_controls(self.args())
+
+    def test_mixed_arms_share_grid_references_and_saved_identity(self):
+        self._assert_three_arms_share_controls(
+            self.args("--search-space", "mixed"),
+        )
+
+    def test_mixed_space_requires_budget_for_both_references(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                self.args("--search-space", "mixed", "--max-evaluations", "1")
 
 
 

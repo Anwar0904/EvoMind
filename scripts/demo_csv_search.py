@@ -22,6 +22,12 @@ def main(argv=None):
         "--strategy", choices=("random", "mutation_only", "llm_guided"),
         default="mutation_only",
     )
+    parser.add_argument(
+        "--llm-scheduling",
+        choices=("legacy", "after_measured_feedback"),
+        default="legacy",
+        help="Optional measured-feedback proposal scheduling.",
+    )
     parser.add_argument("--max-evaluations", type=int, default=8)
     parser.add_argument("--fit-timeout", type=float, default=30)
     parser.add_argument("--search-timeout", type=float, default=120)
@@ -35,6 +41,8 @@ def main(argv=None):
     parser.add_argument("--max-output-tokens", type=int, default=None)
     parser.add_argument("--generation-options", type=json.loads, default=None)
     args = parser.parse_args(argv)
+    if args.llm_scheduling != "legacy" and args.strategy != "llm_guided":
+        parser.error("--llm-scheduling requires --strategy llm_guided.")
 
     if args.strategy != "llm_guided" and any(
         value is not None for value in
@@ -69,6 +77,7 @@ def main(argv=None):
         llm_client=client,
         max_llm_calls=args.max_llm_calls,
         max_call_seconds=args.call_timeout,
+        llm_scheduling=args.llm_scheduling,
     )
     report["code_provenance"] = collect_code_provenance(ROOT)
     report["search_environment"] = current_search_environment()

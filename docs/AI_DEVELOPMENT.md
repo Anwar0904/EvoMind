@@ -1964,3 +1964,35 @@ Neither guided winner had LLM ancestry.
 Measured results, controls, source hashes, and remaining research
 limitations are recorded in
 `research/results/mixed_model_llm_ablation_pilot_v1.md`.
+
+## Local classification CSV ingestion
+
+The CSV loader supports bounded, uncompressed UTF-8 files with an explicit
+target column. It preserves text, leading zeros, and literal NA/null.
+Only empty fields become missing. Invalid headers, malformed rows,
+missing targets, and single-class targets are rejected.
+
+Default limits: 10 MiB, 100,000 data rows, and 256 columns.
+Provenance records source-byte SHA-256, parser settings, configured limits,
+and the parsed-data fingerprint. Loading does not authorize search.
+
+Numeric conversion requires explicit feature names. Invalid or nonfinite
+numeric values are rejected. Missing values remain missing and target
+labels stay unchanged. Original and converted fingerprints are recorded.
+
+Preparation reserves a stratified test partition, then assesses development
+rows only. Test inputs remain separate. Blocked and review-required
+statuses remain visible. No preprocessing estimators or models are fitted.
+
+Example command:
+
+    python -m scripts.demo_classification_csv --csv datasets/local/example.csv --target outcome --numeric-columns age income
+
+The demo saves a finite JSON report and verifies readback.
+Reports include development-profile summaries; keep sensitive datasets
+and reports out of public Git history.
+
+Current scope is explicit-target classification with CSV text and numeric
+features. Automatic target inference, regression, Excel ingestion,
+datetime feature engineering, and grouped/chronological splitting remain
+future work. These checks do not certify absence of leakage.

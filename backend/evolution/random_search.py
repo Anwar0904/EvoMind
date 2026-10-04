@@ -88,6 +88,7 @@ def run_random_search(
     validation_fraction: float = 0.2,
     timeout_seconds: float = 30,
     search_timeout_seconds: float = 120,
+    search_space: dict | None = None,
 ) -> dict:
     """Run a bounded, reproducible baseline over one fixed model-family grid."""
     if not isinstance(X, pd.DataFrame) or not isinstance(y, pd.Series):
@@ -126,7 +127,20 @@ def run_random_search(
     )
     if assessment["status"] != "eligible_for_search":
         raise ValueError("Development assessment requires review.")
-    candidates = random_search_candidates(reference, random_seed=sampling_seed)
+    space_description = None
+    if search_space is None:
+        candidates = random_search_candidates(reference, random_seed=sampling_seed)
+    else:
+        from backend.evolution.search_space import (
+            describe_classification_search_space,
+            sample_classification_search_space,
+        )
+        candidates = sample_classification_search_space(
+            search_space, random_seed=sampling_seed,
+        )
+        if candidates[0] != reference:
+            raise ValueError("Reference differs from the declared search space.")
+        space_description = describe_classification_search_space(search_space)
     settings = {
         "numeric_columns": list(numeric_columns),
         "categorical_columns": list(categorical_columns),
@@ -170,7 +184,13 @@ def run_random_search(
     return {
         "schema_version": "1.0",
         "strategy": "random_search",
-        "model_family": reference["model"]["name"],
+        "model_family": (
+            reference["model"]["name"] if search_space is None else "mixed"
+        ),
+        **(
+            {} if space_description is None
+            else {"search_space": deepcopy(space_description)}
+        ),
         "sampling_seed": sampling_seed,
         "settings": deepcopy(settings),
         "reference_pipeline": deepcopy(reference),
@@ -193,8 +213,16 @@ def run_random_search(
         "duration_seconds": perf_counter() - started,
         "promotion_allowed": False,
         "limitations": [
-            "The reference is evaluated first; later grid candidates are shuffled.",
-            "Search uses one model family, one development holdout, and one seed.",
+            (
+                "The reference is evaluated first; later grid candidates are shuffled."
+                if search_space is None else
+                "Both family references are evaluated first; remaining candidates are shuffled."
+            ),
+            (
+                "Search uses one model family, one development holdout, and one seed."
+                if search_space is None else
+                "Search uses two model families, one development holdout, and one seed."
+            ),
             "Logistic max_iter and random forest random_state remain fixed.",
             "Wall-time limits can reduce the number of attempted evaluations.",
             "Validation selection does not establish generalization.",

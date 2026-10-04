@@ -12,6 +12,7 @@ def build_next_population_with_lineage(
     offspring_per_parent: int,
     crossover_per_pair: int = 0,
     random_seed: int = 42,
+    search_space: dict | None = None,
 ) -> dict:
     """Keep parents and produce children with their actual lineage events."""
     if (
@@ -44,19 +45,34 @@ def build_next_population_with_lineage(
             seen.add(key)
             population.append(deepcopy(child))
 
+    if search_space is not None:
+        from backend.evolution.search_space import validate_classification_search_space
+
+        search_space = validate_classification_search_space(search_space)
+        allowed = {pipeline_id(item) for item in search_space["candidates"]}
+        if any(pipeline_id(parent) not in allowed for parent in parents):
+            raise ValueError("Parent is outside the declared search space.")
+        for index, parent in enumerate(parents):
+            record(
+                parent, operator="retained",
+                sources=[parent], indices=[index],
+            )
+
     for index, parent in enumerate(parents):
         seed = random_seed + index
         children = generate_offspring(
             parent,
             count=offspring_per_parent,
             random_seed=seed,
+            **({} if search_space is None else {"search_space": search_space}),
         )
-        record(
-            parent,
-            operator="retained",
-            sources=[parent],
-            indices=[index],
-        )
+        if search_space is None:
+            record(
+                parent,
+                operator="retained",
+                sources=[parent],
+                indices=[index],
+            )
         for child in children:
             record(
                 child,
@@ -95,6 +111,7 @@ def build_next_population(
     crossover_per_pair: int = 0,
     random_seed: int = 42,
     lineage: list[dict] | None = None,
+    search_space: dict | None = None,
 ) -> list[dict]:
     """Return a population and optionally collect its production events."""
     if lineage is not None and not isinstance(lineage, list):
@@ -104,6 +121,7 @@ def build_next_population(
         offspring_per_parent=offspring_per_parent,
         crossover_per_pair=crossover_per_pair,
         random_seed=random_seed,
+        **({} if search_space is None else {"search_space": search_space}),
     )
     if lineage is not None:
         lineage.extend(deepcopy(report["lineage"]))

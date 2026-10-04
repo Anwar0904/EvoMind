@@ -2034,3 +2034,45 @@ This smoke test establishes execution and accounting, not comparative
 research performance. Live LLM-guided CSV execution has not been validated
 by this smoke test. Reserved-test evaluation and promotion are not
 performed. CSV search checkpoint/resume is not exposed by this wrapper.
+
+## Bounded final evaluation of saved CSV searches
+
+The final-evaluation command reads a saved CSV search report and freezes its
+development-selected winner. It verifies the declared search grid, recorded
+ranking, feature selections, fit accounting, source provenance, and reconstructed
+partition fingerprints before starting a worker. Population results reuse the
+existing search-record and lineage validators; random rankings must match their
+completed, converged evaluations.
+
+The worker trains the selected pipeline on development rows and evaluates it on
+reserved test rows. Preprocessing is fitted through the existing training
+pipeline using development data only. Evaluation runs in a separate process with
+a finite timeout and termination/kill cleanup. No provider calls are made.
+
+Example, using the unchanged CSV that produced the saved search:
+
+    python -m scripts.demo_csv_final_evaluation --csv datasets/local/example.csv --search-report artifacts/evaluations/csv_search/SEARCH_ID.json --timeout 60
+
+Receipts are saved under artifacts/evaluations/csv_final, keyed by the canonical
+saved-search SHA-256. Exclusive receipt creation reserves an attempt before the
+worker starts. Completed, failed, interrupted, or partially written receipts
+block subsequent attempts with the same report in that directory. Successful
+receipts record the selected pipeline, partition fingerprints, final metrics,
+convergence, one completed final fit, zero provider calls, and promotion disabled.
+Failed attempts record an error type without asserting that a fit completed.
+Receipt updates use atomic replacement.
+
+Repeat protection is scoped to an unchanged report and receipt directory.
+Changing the report, deleting receipts, or using another directory can bypass
+that scope. Content hashes and consistency checks do not authenticate reports
+against deliberate rewriting. Keep receipts and freeze the experiment protocol
+before evaluating research test partitions. Test results must not guide further
+tuning of the same experiment. Leakage is not certified, and one held-out
+evaluation does not establish generalization or an LLM advantage.
+
+Validation includes source/partition changes, inconsistent selection, grid
+identity, population records, independent snapshots, bounded worker cleanup,
+failed receipts, repeat blocking, and concurrent reservations. A synthetic CLI
+smoke completed two random-search fits and one final fit with zero provider calls.
+It preserved the CSV and saved search and blocked a repeated final evaluation.
+Its perfect synthetic scores are workflow evidence only.

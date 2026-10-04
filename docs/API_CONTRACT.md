@@ -984,3 +984,34 @@ Whenever an important API changes:
 GitHub repository code and tests are the source of truth.
 
 An API must not be documented as complete merely because it was discussed or planned.
+
+# Experiment API
+
+## POST `/api/v1/projects/{project_id}/experiments`
+
+Creates a queued experiment record.
+
+Authentication is required.
+
+The authenticated user must own the project.
+
+The referenced dataset version must belong to that project.
+
+### Request
+
+```json
+{
+  "dataset_version_id": "uuid",
+  "pipeline_version_id": "uuid",
+  "evaluation_protocol_id": "uuid",
+  "random_seed": 42,
+  "resource_limits": {
+    "timeout_seconds": 120,
+    "memory_limit_mb": 512,
+    "cpu_threads": 1
+  },
+  "parent_experiment_ids": [],
+  "generation": 0,
+  "retry_of_experiment_id": null
+}
+```

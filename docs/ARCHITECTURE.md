@@ -1439,3 +1439,47 @@ Integration works
 Chat discussions, plans, prompts, and architectural ideas are not evidence that a feature exists.
 
 Documentation should describe the actual repository state and explicitly label future architecture as planned.
+
+## Experiment System
+
+EvoMind persists experiment submissions separately from experiment execution.
+
+The Web/System flow is:
+
+Authenticated User
+→ Owned Project
+→ Exact DatasetVersion
+→ Experiment Submission
+→ PostgreSQL Experiment Record
+→ Queued State
+
+An experiment record stores the identifiers and metadata required by the research contract, including:
+
+- dataset version
+- pipeline version
+- evaluation protocol
+- random seed
+- resource limits
+- generation
+- parent experiment IDs
+- retry lineage
+- run ID
+
+The Web API does not execute machine-learning experiments directly.
+
+Instead, persisted experiment state is reconstructed into the canonical research contract:
+
+PostgreSQL Experiment
+→ build_research_experiment_request()
+→ experiment-request.v1
+→ Research Engine
+
+This reconstruction is validated against the shared contract before execution.
+
+Execution is intentionally deferred to the job/worker layer so that long-running ML workloads do not block HTTP requests.
+
+Current experiment states begin at:
+
+queued
+
+Future execution states are handled by the worker system.

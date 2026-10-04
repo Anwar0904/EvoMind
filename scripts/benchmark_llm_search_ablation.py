@@ -36,6 +36,12 @@ def parse_args(argv=None):
         "--search-space", choices=("logistic", "mixed"), default="logistic",
     )
     parser.add_argument("--total-max-evaluations", type=int, default=24)
+    parser.add_argument(
+        "--llm-scheduling",
+        choices=("legacy", "after_measured_feedback"),
+        default="legacy",
+        help="Optional measured-feedback proposal scheduling.",
+    )
     parser.add_argument("--max-llm-calls", type=int, default=1)
     parser.add_argument("--total-max-llm-calls", type=int, default=2)
     parser.add_argument("--model", default=None)
@@ -116,6 +122,12 @@ def save_json(path, value):
 
 
 def run_benchmark(args):
+    llm_scheduling = getattr(args, "llm_scheduling", "legacy")
+    if (
+        not isinstance(llm_scheduling, str)
+        or llm_scheduling not in {"legacy", "after_measured_feedback"}
+    ):
+        raise ValueError("Unknown LLM scheduling policy.")
     # Preflight every case before any search or provider request.
     prepared = []
     for name in args.datasets:
@@ -186,6 +198,11 @@ def run_benchmark(args):
                 deepcopy(initial_parents), X.copy(deep=True), y.copy(deep=True),
                 offspring_per_parent=2, survivor_count=2,
                 max_generations=10, llm_client=proposal_client,
+                **(
+                    {"llm_scheduling": llm_scheduling}
+                    if strategy == "llm_guided" and llm_scheduling != "legacy"
+                    else {}
+                ),
                 **deepcopy(controls), **deepcopy(space_options),
             )
         scores = {}
@@ -222,6 +239,10 @@ def run_benchmark(args):
             "llm": {
                 "runtime_provenance": deepcopy(runtime_provenance),
                 "model_requested": args.model,
+                **(
+                    {} if llm_scheduling == "legacy"
+                    else {"scheduling_policy": llm_scheduling}
+                ),
                 "max_calls": args.max_llm_calls,
                 "max_call_seconds": args.timeout,
                 "actual_model_calls": client.model_calls,
@@ -252,7 +273,15 @@ def run_benchmark(args):
             {} if space_description is None
             else {"search_space": deepcopy(space_description)}
         ),
-        "guidance_variant": "cache_generation_exclusion_and_call_scheduling",
+        "guidance_variant": (
+            "cache_generation_exclusion_and_call_scheduling"
+            if llm_scheduling == "legacy"
+            else "measured_feedback_proposal_priority_and_descendant_reservation"
+        ),
+        **(
+            {} if llm_scheduling == "legacy"
+            else {"llm_scheduling": llm_scheduling}
+        ),
         "cases": cases,
         "summaries": summarize(cases),
         "actual_fit_evaluations": actual_fits,

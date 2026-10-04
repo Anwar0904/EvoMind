@@ -2076,3 +2076,49 @@ failed receipts, repeat blocking, and concurrent reservations. A synthetic CLI
 smoke completed two random-search fits and one final fit with zero provider calls.
 It preserved the CSV and saved search and blocked a repeated final evaluation.
 Its perfect synthetic scores are workflow evidence only.
+
+## Measured-feedback LLM scheduling
+
+The default scheduling policy remains legacy, preserving immediate proposal
+requests and the existing evaluation order. The optional
+after_measured_feedback policy waits for completed development measurements
+before requesting proposals. It does not use reserved test metrics.
+
+Enable it in the CSV command with --strategy llm_guided and
+--llm-scheduling after_measured_feedback. The multidataset ablation command
+accepts the same scheduling option and applies it only to its guided arm.
+Random and mutation-only retain their existing search behavior and fit caps.
+Saved CSV controls, guided results, benchmark variant metadata, generation
+schedules, and checkpoints identify the selected policy.
+
+The policy bounds proposal attempts by available parents, known remaining
+provider calls, and available evaluation slots. Admitted unseen LLM proposals
+receive evaluation priority. When another generation is available and the fit
+budget permits, one evaluation slot is reserved for that later generation.
+A non-terminal generation with only one fit left requests no new proposal.
+The final generation can use its last fit for a direct proposal without
+reserving a descendant slot. Failed or duplicate proposals release the
+reservation when no unseen proposal was admitted.
+
+Survivor selection remains based on measured performance and convergence.
+A reservation creates an opportunity for descendants; it does not force LLM
+ancestry or guarantee that a descendant is generated, evaluated, or wins.
+Deadlines, evaluation failures, duplicates, and selection can still prevent
+the opportunity from producing a completed descendant evaluation. A small
+budget may finish initial evaluation without making any provider call.
+
+Schedules record their decision inputs and evaluation allowances. Search-record
+validation checks decisions against prior measured configurations, recorded
+attempts, fit limits, and the declared policy. Checkpoints retain the policy.
+Measured-feedback LLM checkpoints cannot be resumed as mutation-only searches;
+LLM checkpoint resume remains unsupported. Provider-call accounting is recorded
+separately by the bounded client. Record consistency does not authenticate
+execution or prove that guidance caused a performance difference.
+
+Validation includes feedback before proposals, evaluation priority, bounded
+attempts, reservation release, direct proposals in the final generation,
+an evaluated descendant of a selected proposal in a controlled mocked test,
+unchanged legacy behavior, CLI/control forwarding, altered scheduling records,
+real development-fit record/checkpoint validation, resume rejection, and
+compatibility with CSV final-input verification. These tests make no live LLM
+requests and do not establish research improvement.

@@ -11,7 +11,6 @@ class DatasetVersionResponse(BaseModel):
     version_number: int
 
     original_filename: str
-
     sha256: str
 
     size_bytes: int
@@ -30,7 +29,24 @@ class DatasetVersionResponse(BaseModel):
 class DatasetResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
+
     name: str
     created_at: datetime
 
     latest_version: DatasetVersionResponse | None = None
+
+    version_count: int = 0
+
+
+class DatasetDetailResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+
+    name: str
+    created_at: datetime
+
+    latest_version: DatasetVersionResponse | None = None
+
+    version_count: int
+
+    versions: list[DatasetVersionResponse]

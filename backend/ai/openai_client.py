@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from backend.ai.hosted_common import (
     HostedProviderError, check_answer, post_json, prepare_request,
 )
+from backend.ai.response_metadata import collect_response_metadata
 
 
 @dataclass(frozen=True)
@@ -14,6 +15,16 @@ class OpenAIClient:
     timeout_seconds: float = 60.0
     max_output_tokens: int = 1024
 
+    _response_metadata: dict = field(
+        default_factory=dict, init=False, repr=False, compare=False,
+    )
+
+    @property
+    def last_response_metadata(self):
+        """Return an independent snapshot from the latest generation attempt."""
+        from copy import deepcopy
+        return deepcopy(self._response_metadata) if self._response_metadata else None
+
     def generate(
         self,
         prompt: str,
@@ -21,6 +32,7 @@ class OpenAIClient:
         schema: dict | None = None,
         timeout_seconds: float | None = None,
     ) -> str:
+        self._response_metadata.clear()
         prompt, checked_schema, timeout = prepare_request(
             self, prompt, schema, timeout_seconds,
         )
@@ -36,6 +48,10 @@ class OpenAIClient:
             {"Authorization": "Bearer " + self.api_key},
             timeout,
         )
+        if isinstance(result, dict):
+            self._response_metadata.update(
+                collect_response_metadata('openai', result)
+            )
         if result.get("status") != "completed" or result.get("error"):
             raise HostedProviderError("OpenAI response did not complete.")
         output = result.get("output")

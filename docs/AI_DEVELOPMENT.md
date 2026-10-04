@@ -1895,3 +1895,45 @@ integration tests with the existing grid validator and call scheduler.
 No live OpenAI or Anthropic performance experiment has been performed.
 Adapter support does not establish that either provider improves scores.
 Historical Qwen results and their experimental configurations remain unchanged.
+
+## Provider response metadata
+
+OllamaClient, OpenAIClient, and AnthropicClient expose an independent
+last_response_metadata snapshot. Each generation attempt clears the
+previous snapshot before validating inputs or contacting the provider.
+
+Metadata is captured from a received response before proposal validation.
+A rejected or incomplete response can therefore retain reported usage.
+A transport failure with no response has no response metadata. Clients
+are used sequentially; concurrent calls must use separate client instances.
+
+GridBoundedBenchmarkClient copies the snapshot into each call record under
+provider_response_metadata. Calls blocked before provider execution record
+null. Saved ablation reports already contain these call records, so no
+historical report is rewritten.
+
+The normalizer retains only selected metadata fields, excluding prompts,
+response text, and API credentials. Fields include provider-reported model
+name, response ID when available, completion reason, and token usage.
+Provider-reported model names are not independently verified model identity.
+
+OpenAI input, output, total, cached, cache-write, and reasoning counts remain
+separate. Anthropic input, output, cache-read, cache-creation, cache-duration,
+and thinking categories remain separate; no combined total is invented.
+Ollama prompt_eval_count and eval_count retain their original names.
+Ollama provider durations retain their reported nanosecond units, separately
+from benchmark wall-clock duration_seconds.
+
+Missing counts remain null rather than zero. Invalid counts are flagged.
+Available, partial, unavailable, and invalid usage statuses make completeness
+explicit. dollar_cost remains null: token counts alone do not establish
+billing cost. Failed requests without returned usage may still incur costs.
+
+Runtime provenance remains a pre-request configuration snapshot. Response
+metadata is a separate per-call record. Pricing-aware cost accounting,
+live hosted-provider validation, and performance comparisons remain future
+research work. Recorded metadata does not establish improved F1 or generalization.
+
+Validation uses normalization tests and mocked integration across all three
+providers, including successful proposals, rejection, budget blocking,
+snapshot independence, and clearing after transport or input failures.

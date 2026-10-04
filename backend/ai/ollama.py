@@ -1,8 +1,9 @@
 from math import isfinite
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.error import URLError
 from urllib.request import Request, urlopen
+from backend.ai.response_metadata import collect_response_metadata
 
 
 class OllamaError(RuntimeError):
@@ -16,6 +17,16 @@ class OllamaClient:
     timeout_seconds: float = 60.0
     generation_options: dict | None = None
 
+    _response_metadata: dict = field(
+        default_factory=dict, init=False, repr=False, compare=False,
+    )
+
+    @property
+    def last_response_metadata(self):
+        """Return an independent snapshot from the latest generation attempt."""
+        from copy import deepcopy
+        return deepcopy(self._response_metadata) if self._response_metadata else None
+
     def generate(
         self,
         prompt: str,
@@ -23,6 +34,7 @@ class OllamaClient:
         schema: dict | None = None,
         timeout_seconds: float | None = None,
     ) -> str:
+        self._response_metadata.clear()
         if not self.model.strip():
             raise ValueError("Ollama model name cannot be empty.")
         if not isinstance(prompt, str) or not prompt.strip():
@@ -62,6 +74,10 @@ class OllamaClient:
         try:
             with urlopen(request, timeout=effective_timeout) as response:
                 result = json.load(response)
+                if isinstance(result, dict):
+                    self._response_metadata.update(
+                        collect_response_metadata('ollama', result)
+                    )
         except (URLError, TimeoutError, OSError, ValueError) as exc:
             raise OllamaError("Could not get a response from Ollama.") from exc
 

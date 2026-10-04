@@ -95,6 +95,7 @@ class GridBoundedBenchmarkClient:
         prompt_hash = memory_record_hash(prompt)
         if self.model_calls >= self.max_calls:
             self.calls.append({
+                "provider_response_metadata": None,
                 "model_called": False,
                 "status": "call_budget_exhausted",
                 "prompt_sha256": prompt_hash,
@@ -111,6 +112,7 @@ class GridBoundedBenchmarkClient:
             for candidate in self.allowed_candidates
         ):
             self.calls.append({
+                "provider_response_metadata": None,
                 "model_called": False,
                 "status": "search_space_exhausted",
                 "prompt_sha256": prompt_hash,
@@ -153,6 +155,7 @@ class GridBoundedBenchmarkClient:
                 raise ValueError("The proposal is outside the benchmark grid.")
         except Exception as exc:
             self.calls.append({
+                "provider_response_metadata": self._provider_response_metadata(),
                 "model_called": True,
                 "status": "failed_or_rejected",
                 "error_type": type(exc).__name__,
@@ -164,6 +167,7 @@ class GridBoundedBenchmarkClient:
             raise
 
         self.calls.append({
+            "provider_response_metadata": self._provider_response_metadata(),
             "model_called": True,
             "status": "valid_grid_proposal",
             "prompt_sha256": prompt_hash,
@@ -172,3 +176,12 @@ class GridBoundedBenchmarkClient:
             "timeout_seconds": timeout,
         })
         return response
+
+
+    def _provider_response_metadata(self):
+        metadata = getattr(self.client, "last_response_metadata", None)
+        if not isinstance(metadata, dict):
+            return None
+        copied = deepcopy(metadata)
+        json.dumps(copied, allow_nan=False)
+        return copied

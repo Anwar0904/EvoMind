@@ -89,9 +89,7 @@ def create_experiment(
         )
 
         if retry_experiment is None:
-            raise LookupError(
-                "Retry experiment not found."
-            )
+            raise LookupError("Retry experiment not found.")
 
     for parent_id in request.parent_experiment_ids:
         parent = get_experiment_for_project(
@@ -101,9 +99,7 @@ def create_experiment(
         )
 
         if parent is None:
-            raise LookupError(
-                "Parent experiment not found."
-            )
+            raise LookupError("Parent experiment not found.")
 
     experiment_id = uuid.uuid4()
     run_id = uuid.uuid4()

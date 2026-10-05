@@ -1,0 +1,101 @@
+import json
+from pathlib import Path
+
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+
+from backend.agents.data_scientist import assess_classification_dataset
+from backend.agents.experiment_planner import (
+    plan_research_comparisons,
+    validate_comparison_plan,
+)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    dataset = load_breast_cancer(as_frame=True)
+    X_development, X_test, y_development, y_test = train_test_split(
+        dataset.data,
+        dataset.target,
+        test_size=0.2,
+        random_state=42,
+        stratify=dataset.target,
+    )
+    assert set(X_development.index).isdisjoint(X_test.index)
+
+    assessment = assess_classification_dataset(
+        X_development, y_development,
+        validation_fraction=0.2, random_seed=42,
+    )
+    reference = json.loads(
+        (ROOT / "contracts/examples/pipeline.v1.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    schema = json.loads(
+        (ROOT / "contracts/research-hypotheses.v1.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    rules = schema["properties"]["hypotheses"]["items"]["allOf"]
+    hypotheses = []
+    for number, rule in enumerate(rules, start=1):
+        comparison = rule["if"]["properties"]["comparison"]["const"]
+        hypotheses.append({
+            "hypothesis_id": f"H{number}",
+            "comparison": comparison,
+            "statement": rule["then"]["properties"]["statement"]["const"],
+            "evidence_ids": (
+                ["target"] if comparison == "class_weight_none_vs_balanced"
+                else ["column/0"]
+            ),
+            "rationale": (
+                "Hand-authored demo hypothesis: measure this supported "
+                "comparison with unrelated settings held fixed."
+            ),
+        })
+    research = {
+        "schema_version": "1.0",
+        "agent": "research",
+        "assessment_status": assessment["status"],
+        "objective": "Improve validation macro F1",
+        "hypotheses": hypotheses,
+        "limitations": [
+            "Hand-authored demonstration hypotheses have not been tested."
+        ],
+    }
+
+    plan = plan_research_comparisons(
+        research, assessment, reference,
+        max_evaluations=6, timeout_seconds=30,
+    )
+    validate_comparison_plan(plan, research, assessment, reference)
+
+    assert plan["planned_evaluations"] == 6
+    assert plan["settings"]["random_seed"] == 42
+    assert plan["settings"]["numeric_columns"] == list(dataset.data.columns)
+
+    print("Hypothesis source: hand-authored demonstration")
+    print("Development rows:", len(X_development))
+    print("Reserved test rows:", len(y_test))
+    print("Assessment status:", assessment["status"])
+    print("Primary metric:", plan["primary_metric"])
+    print("Planned evaluations:", plan["planned_evaluations"])
+    print("Evaluation budget:", plan["max_evaluations"])
+    print("Recorded timeout per evaluation:", plan["timeout_seconds"])
+    for comparison in plan["comparisons"]:
+        print(
+            comparison["hypothesis_id"],
+            comparison["comparison"],
+            comparison["baseline"]["model"]["name"],
+            "versus",
+            comparison["candidate"]["model"]["name"],
+        )
+    print("PASS: all three controlled comparison configurations validate")
+    print("Reserved test rows were not assessed; no model or LLM was run.")
+
+
+if __name__ == "__main__":
+    main()

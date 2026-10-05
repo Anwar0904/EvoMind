@@ -10,6 +10,7 @@ def generate_offspring(
     *,
     count: int,
     random_seed: int = 42,
+    search_space: dict | None = None,
 ) -> list[dict]:
     """Generate distinct valid children by changing one parent setting."""
     if validate_pipeline(parent):
@@ -54,6 +55,30 @@ def generate_offspring(
             if validate_pipeline(child):
                 raise ValueError("Generated offspring failed validation.")
             children.append(child)
+
+    if search_space is not None:
+        from backend.agents.comparison_execution import memory_record_hash
+        from backend.evolution.search_space import validate_classification_search_space
+
+        space = validate_classification_search_space(search_space)
+        allowed = {
+            memory_record_hash(item) for item in space["candidates"]
+        }
+        if memory_record_hash(parent) not in allowed:
+            raise ValueError("Parent is outside the declared search space.")
+        alternative = next(
+            item for item in space["reference_pipelines"]
+            if item["model"]["name"] != parent["model"]["name"]
+        )
+        switched = deepcopy(parent)
+        switched["model"] = deepcopy(alternative["model"])
+        if validate_pipeline(switched) or memory_record_hash(switched) not in allowed:
+            raise ValueError("Model-family mutation is outside the search space.")
+        children.append(switched)
+        children = [
+            child for child in children
+            if memory_record_hash(child) in allowed
+        ]
 
     if count > len(children):
         raise ValueError(

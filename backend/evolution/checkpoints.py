@@ -85,6 +85,18 @@ def validate_search_checkpoint(record: dict) -> None:
         "evaluation_protocol_id": record["evaluation_protocol_id"],
         "configuration": record["configuration"],
         "result": {
+            **(
+                {} if "search_space" not in state
+                else {"search_space": deepcopy(state["search_space"])}
+            ),
+            **(
+                {} if "llm_scheduling" not in state
+                else {"llm_scheduling": state["llm_scheduling"]}
+            ),
+            **(
+                {} if "llm_feedback_format" not in state
+                else {"llm_feedback_format": state["llm_feedback_format"]}
+            ),
             "best_pipeline": state["survivors"][0]["pipeline"],
             "survivors": state["survivors"],
             "history": history,
@@ -142,6 +154,7 @@ def build_search_checkpoint(
     dataset_version_id: str,
     evaluation_protocol_id: str,
     configuration: dict,
+    assessment_reference: dict | None = None,
 ) -> dict:
     """Build an independent record for one completed generation."""
     if not isinstance(state, dict):
@@ -149,6 +162,13 @@ def build_search_checkpoint(
     checkpoint_id = checkpoint_identity(
         search_id, state.get("completed_generations")
     )
+    configuration = deepcopy(configuration)
+    if "llm_feedback_format" in state:
+        configuration.setdefault("llm_feedback_format", state["llm_feedback_format"])
+    if "llm_scheduling" in state:
+        configuration.setdefault("llm_scheduling", state["llm_scheduling"])
+    if "search_space" in state:
+        configuration.setdefault("search_space", deepcopy(state["search_space"]))
     record = {
         "schema_version": "1.0",
         "checkpoint_id": checkpoint_id,
@@ -159,5 +179,7 @@ def build_search_checkpoint(
         "configuration": deepcopy(configuration),
         "state": deepcopy(state),
     }
+    if assessment_reference is not None:
+        record["assessment_reference"] = deepcopy(assessment_reference)
     validate_search_checkpoint(record)
     return record

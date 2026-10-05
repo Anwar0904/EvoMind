@@ -1,3 +1,6 @@
+from backend.evolution.checkpoint_provenance import validate_checkpoint_assessment
+from backend.memory.assessment_records import verify_assessment_record
+from backend.memory.storage import LocalMemoryStore
 from backend.evolution.environment import validate_resume_environment
 import json
 from copy import deepcopy
@@ -22,6 +25,9 @@ OPTIONAL_SETTINGS = {
     "crossover_per_pair": 0,
     "max_evaluations": None,
     "search_timeout_seconds": None,
+    "search_space": None,
+    "llm_scheduling": "legacy",
+    "llm_feedback_format": "legacy",
 }
 
 
@@ -32,9 +38,15 @@ def prepare_search_resume(
     *,
     initial_parents: list[dict],
     configuration: dict,
+    assessment_store: LocalMemoryStore | None = None,
 ) -> dict:
     """Verify live inputs before returning independent saved state."""
     validate_search_checkpoint(checkpoint)
+    if "assessment_reference" in checkpoint:
+        if assessment_store is None:
+            raise ValueError("Linked checkpoint resume requires an assessment_store.")
+        source = validate_checkpoint_assessment(checkpoint, assessment_store)
+        verify_assessment_record(source, X, y)
     validate_resume_environment(checkpoint["state"].get("environment"))
     saved = checkpoint["configuration"]
 
@@ -51,6 +63,10 @@ def prepare_search_resume(
         ):
             raise ValueError(f"Resume setting does not match checkpoint: {name}")
 
+    if saved.get("llm_feedback_format", "legacy") != "legacy":
+        raise ValueError("Compact-feedback LLM checkpoint resume is not supported yet.")
+    if saved.get("llm_scheduling", "legacy") != "legacy":
+        raise ValueError("Measured-feedback LLM checkpoint resume is not supported yet.")
     if saved.get("llm_enabled", False):
         raise ValueError("LLM checkpoint resume is not supported yet.")
     if any(

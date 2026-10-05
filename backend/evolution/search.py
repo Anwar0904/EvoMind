@@ -1,3 +1,6 @@
+from copy import deepcopy
+from backend.evolution.llm_feedback import build_llm_feedback
+from backend.memory.storage import LocalMemoryStore
 from backend.evolution.environment import current_search_environment
 from collections.abc import Callable
 
@@ -6,7 +9,6 @@ from backend.evolution.lineage import build_lineage_event, pipeline_id
 from math import isfinite
 from time import perf_counter
 import json
-from copy import deepcopy
 
 import pandas as pd
 
@@ -41,9 +43,27 @@ def run_population_search(
     search_timeout_seconds: float | None = None,
     on_checkpoint: Callable[[dict], None] | None = None,
     resume_checkpoint: dict | None = None,
+    assessment_store: LocalMemoryStore | None = None,
+    search_space: dict | None = None,
+    llm_scheduling: str = "legacy",
+    llm_feedback_format: str = "legacy",
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
 
+    if (
+        not isinstance(llm_scheduling, str)
+        or llm_scheduling not in {"legacy", "after_measured_feedback"}
+    ):
+        raise ValueError("Unknown LLM scheduling policy.")
+    if llm_scheduling != "legacy" and llm_client is None:
+        raise ValueError("Measured-feedback scheduling requires an LLM client.")
+    if (
+        not isinstance(llm_feedback_format, str)
+        or llm_feedback_format not in {"legacy", "compact"}
+    ):
+        raise ValueError("Unknown LLM feedback format.")
+    if llm_feedback_format != "legacy" and llm_client is None:
+        raise ValueError("Compact feedback requires an LLM client.")
     if on_checkpoint is not None and not callable(on_checkpoint):
         raise ValueError("on_checkpoint must be callable or None.")
     if (
@@ -88,6 +108,25 @@ def run_population_search(
         raise ValueError("search_timeout_seconds must be positive and finite.")
 
 
+    space_description = None
+    allowed_pipeline_keys = None
+    if search_space is not None:
+        from backend.evolution.search_space import (
+            ClassificationSpaceClient,
+            describe_classification_search_space,
+            validate_classification_search_space,
+        )
+
+        search_space = validate_classification_search_space(search_space)
+        space_description = describe_classification_search_space(search_space)
+        if initial_parents != search_space["reference_pipelines"]:
+            raise ValueError("Initial parents differ from shared-space references.")
+        allowed_pipeline_keys = {
+            _pipeline_key(item) for item in search_space["candidates"]
+        }
+        if llm_client is not None:
+            llm_client = ClassificationSpaceClient(llm_client, search_space)
+
     restored = None
     if resume_checkpoint is not None:
         if llm_client is not None:
@@ -99,6 +138,7 @@ def run_population_search(
             X,
             y,
             initial_parents=initial_parents,
+            assessment_store=assessment_store,
             configuration={
                 "offspring_per_parent": offspring_per_parent,
                 "survivor_count": survivor_count,
@@ -111,6 +151,7 @@ def run_population_search(
                 "crossover_per_pair": crossover_per_pair,
                 "max_evaluations": max_evaluations,
                 "search_timeout_seconds": search_timeout_seconds,
+                "search_space": deepcopy(space_description),
             },
         )
 
@@ -145,6 +186,14 @@ def run_population_search(
             for entry in restored["failed"]
         }
     )
+    if allowed_pipeline_keys is not None and restored is not None:
+        recorded = [
+            *parents,
+            *[entry["pipeline"] for entry in measured.values()],
+            *[entry["pipeline"] for entry in failed.values()],
+        ]
+        if any(_pipeline_key(item) not in allowed_pipeline_keys for item in recorded):
+            raise ValueError("Checkpoint contains an outside-grid pipeline.")
     history = [] if restored is None else restored["history"]
     first_generation = (
         1 if restored is None else restored["completed_generations"] + 1
@@ -169,27 +218,51 @@ def run_population_search(
             stop_reason = "search_timeout"
             break
         lineage = []
-        population = build_next_population(parents, offspring_per_parent=offspring_per_parent, crossover_per_pair=crossover_per_pair, random_seed=random_seed + generation - 1, lineage=lineage)
+        population = build_next_population(parents, offspring_per_parent=offspring_per_parent, crossover_per_pair=crossover_per_pair, random_seed=random_seed + generation - 1, lineage=lineage, **({} if search_space is None else {"search_space": search_space}))
         llm_attempts = []
-        if llm_client is not None:
-            previous = [
-                {
-                    "pipeline": entry["pipeline"],
-                    "f1_macro": entry["metrics"]["f1_macro"],
-                    "converged": entry["converged"],
-                }
-                for entry in list(measured.values())[-5:]
-            ]
+        guidance_schedule = None
+        scheduled_llm_keys = set()
+        request_llm = llm_client is not None
+        proposal_options = {}
+        if request_llm and llm_scheduling == "after_measured_feedback":
+            from backend.evolution.llm_scheduling import plan_feedback_guidance
+
+            remaining_calls = getattr(llm_client, "remaining_calls", None)
+            if type(remaining_calls) is not int:
+                remaining_calls = None
+            guidance_schedule = plan_feedback_guidance(
+                generation=generation,
+                max_generations=max_generations,
+                measured_count=len(measured),
+                parent_count=len(parents),
+                remaining_evaluations=(
+                    None if max_evaluations is None
+                    else max_evaluations - total_evaluations
+                ),
+                remaining_calls=remaining_calls,
+            )
+            request_llm = guidance_schedule["request_proposals"]
+            if request_llm:
+                proposal_options["max_attempts"] = guidance_schedule["max_proposals"]
+        if request_llm:
+            if llm_feedback_format == "compact":
+                from backend.evolution.compact_feedback import build_compact_llm_feedback
+
+                previous = build_compact_llm_feedback(
+                    list(measured.values()), list(failed.values()),
+                )
+                proposal_options["feedback_format"] = "compact"
+            else:
+                previous = build_llm_feedback(
+                    list(measured.values()), list(failed.values()),
+                )
             proposal_objective = " ".join((
                 objective,
                 "Recent evaluation results:",
                 json.dumps(previous, sort_keys=True),
                 "Suggest a different valid configuration.",
             ))
-            proposals = generate_llm_offspring(
-                llm_client, parents, proposal_objective,
-                **deadline_options,
-            )
+            proposals = generate_llm_offspring(llm_client, parents, proposal_objective, excluded_pipelines=[deepcopy(pipeline) for pipeline in [*[entry["pipeline"] for entry in [*measured.values(), *failed.values()]], *population]], **deadline_options, **proposal_options)
 
             lineage_seen = {pipeline_id(item) for item in population}
             for attempt in proposals["attempts"]:
@@ -200,7 +273,11 @@ def run_population_search(
                 identifier = pipeline_id(child)
                 status = (
                     "skipped_duplicate"
-                    if identifier in lineage_seen else "included"
+                    if (
+                        attempt["status"] == "skipped_duplicate"
+                        or identifier in lineage_seen
+                    )
+                    else "included"
                 )
                 lineage.append(build_lineage_event(
                     operator="llm",
@@ -211,10 +288,19 @@ def run_population_search(
                 ))
                 lineage_seen.add(identifier)
             llm_attempts = proposals["attempts"]
+            if guidance_schedule is not None:
+                scheduled_llm_keys = {
+                    _pipeline_key(item) for item in proposals["candidates"]
+                }
             population = list({
                 _pipeline_key(pipeline): pipeline
                 for pipeline in [*population, *proposals["candidates"]]
             }.values())
+
+        if allowed_pipeline_keys is not None and any(
+            _pipeline_key(item) not in allowed_pipeline_keys for item in population
+        ):
+            raise ValueError("Generated population is outside the shared grid.")
 
         pending = [
             pipeline for pipeline in population
@@ -222,8 +308,25 @@ def run_population_search(
             and _pipeline_key(pipeline) not in failed
         ]
 
+        if guidance_schedule is not None:
+            admitted_pending = any(
+                _pipeline_key(item) in scheduled_llm_keys for item in pending
+            )
+            if admitted_pending:
+                pending.sort(
+                    key=lambda item: _pipeline_key(item) not in scheduled_llm_keys
+                )
+            else:
+                guidance_schedule["reserved_descendant_evaluations"] = 0
+                guidance_schedule["evaluation_cap"] = (
+                    None if max_evaluations is None
+                    else max_evaluations - total_evaluations
+                )
+
         if max_evaluations is not None:
             remaining = max_evaluations - total_evaluations
+            if guidance_schedule is not None:
+                remaining = guidance_schedule["evaluation_cap"]
             pending = pending[:remaining]
 
         new_evaluations = 0
@@ -280,6 +383,14 @@ def run_population_search(
             "generation": generation,
             "parents": deepcopy(parents),
             "llm_attempts": deepcopy(llm_attempts),
+            **(
+                {} if llm_feedback_format == "legacy"
+                else {"llm_feedback_format": llm_feedback_format}
+            ),
+            **(
+                {} if guidance_schedule is None
+                else {"guidance_schedule": deepcopy(guidance_schedule)}
+            ),
             "lineage": deepcopy(lineage),
             "candidate_pipelines": deepcopy(population),
             "new_evaluations": new_evaluations,
@@ -291,6 +402,18 @@ def run_population_search(
         if on_checkpoint is not None:
             on_checkpoint(deepcopy({
                 "environment": deepcopy(search_environment),
+                **(
+                    {} if space_description is None
+                    else {"search_space": deepcopy(space_description)}
+                ),
+                **(
+                    {} if llm_scheduling == "legacy"
+                    else {"llm_scheduling": llm_scheduling}
+                ),
+                **(
+                    {} if llm_feedback_format == "legacy"
+                    else {"llm_feedback_format": llm_feedback_format}
+                ),
                 "completed_generations": generation,
                 "history": history,
                 "measured": list(measured.values()),
@@ -319,6 +442,18 @@ def run_population_search(
         )
 
     return {
+        **(
+            {} if space_description is None
+            else {"search_space": deepcopy(space_description)}
+        ),
+        **(
+            {} if llm_scheduling == "legacy"
+            else {"llm_scheduling": llm_scheduling}
+        ),
+        **(
+            {} if llm_feedback_format == "legacy"
+            else {"llm_feedback_format": llm_feedback_format}
+        ),
         "best_pipeline": deepcopy(survivors[0]["pipeline"]),
         "survivors": deepcopy(survivors),
         "history": history,

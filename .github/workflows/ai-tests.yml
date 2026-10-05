@@ -48,6 +48,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql+psycopg://evomind_ci:ci_only@127.0.0.1:5432/evomind_ci
+      JWT_SECRET_KEY: ci-only-test-key-0123456789abcdef0123456789abcdef
 
     steps:
       - uses: actions/checkout@v7
@@ -75,6 +76,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql+psycopg://evomind_ci:ci_only@127.0.0.1:5432/evomind_ci
+      JWT_SECRET_KEY: ci-only-test-key-0123456789abcdef0123456789abcdef
 
     services:
       postgres:
@@ -105,7 +107,15 @@ jobs:
             requirements-ci.txt
 
       - name: Install web test dependencies
-        run: python -m pip install -r requirements-web.txt -r requirements-ci.txt
+        run: |
+          python -m pip install -r requirements-web.txt -r requirements-ci.txt
+          python -m pip check
+
+      - name: Verify API and research imports
+        run: python -c "import sklearn; from backend.main import app"
+
+      - name: Apply database migrations
+        run: python -m alembic upgrade head
 
       - name: Run database and API tests
-        run: python -m pytest tests/test_database.py tests/test_health_api.py -q
+        run: python -m pytest tests/web_tests/test_database.py tests/web_tests/test_health_api.py -q

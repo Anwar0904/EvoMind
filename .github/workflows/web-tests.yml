@@ -64,6 +64,9 @@ jobs:
           fi
           python -m pip check
 
+      - name: Verify API and research imports
+        run: python -c "import sklearn; from backend.main import app"
+
       - name: Apply database migrations
         run: python -m alembic upgrade head
 

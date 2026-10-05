@@ -14,14 +14,15 @@ from backend.models.user import User
 from backend.schemas.experiment import (
     ExperimentCreateRequest,
     ExperimentResponse,
+    ExperimentResultEnvelopeResponse,
 )
 from backend.services.experiments import (
     create_experiment,
     get_experiment_for_project,
+    get_experiment_result_envelope,
     list_experiments_for_project,
 )
 from backend.services.projects import get_project_for_owner
-
 
 router = APIRouter(
     prefix="/projects/{project_id}/experiments",
@@ -133,3 +134,50 @@ def get_experiment_route(
         )
 
     return experiment
+
+
+@router.get(
+    "/{experiment_id}/result",
+    response_model=(ExperimentResultEnvelopeResponse),
+)
+def get_experiment_result_route(
+    project_id: uuid.UUID,
+    experiment_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = get_project_for_owner(
+        db,
+        project_id=project_id,
+        owner_id=current_user.id,
+    )
+
+    if project is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found",
+        )
+
+    experiment = get_experiment_for_project(
+        db,
+        experiment_id=experiment_id,
+        project_id=project_id,
+    )
+
+    if experiment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Experiment not found",
+        )
+
+    try:
+        return get_experiment_result_envelope(
+            db,
+            experiment=experiment,
+        )
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=(status.HTTP_500_INTERNAL_SERVER_ERROR),
+            detail=str(exc),
+        ) from exc

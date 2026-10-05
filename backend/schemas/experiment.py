@@ -64,3 +64,43 @@ class ExperimentResponse(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+
+
+class ExperimentValidationMetricsResponse(BaseModel):
+    accuracy: float
+    f1_macro: float
+
+
+class ExperimentErrorResponse(BaseModel):
+    code: str
+    message: str
+
+
+class ExperimentTerminalResultResponse(BaseModel):
+    schema_version: str
+
+    experiment_id: uuid.UUID
+    project_id: uuid.UUID
+    run_id: uuid.UUID
+
+    status: str
+
+    finished_at: datetime
+    duration_seconds: float
+
+    validation_metrics: ExperimentValidationMetricsResponse | None
+
+    error: ExperimentErrorResponse | None
+
+
+class ExperimentResultEnvelopeResponse(BaseModel):
+    experiment_id: uuid.UUID
+
+    experiment_status: str
+    job_status: str | None
+
+    result_available: bool
+
+    result: ExperimentTerminalResultResponse | None
+
+    job_error: str | None

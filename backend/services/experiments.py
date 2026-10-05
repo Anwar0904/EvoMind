@@ -18,6 +18,16 @@ from backend.models.evaluation_protocol import (
 from backend.models.pipeline_version import (
     PipelineVersion,
 )
+from backend.core.config import settings
+from backend.experiments.storage import (
+    LocalExperimentStore,
+)
+from backend.experiments.validation import (
+    validate_experiment_result,
+)
+from backend.services.jobs import (
+    get_job_for_experiment,
+)
 
 DEFAULT_RESOURCE_POLICY = ResourcePolicy()
 
@@ -226,3 +236,50 @@ def create_experiment(
     db.refresh(experiment)
 
     return experiment
+
+
+def get_experiment_result_envelope(
+    db: Session,
+    *,
+    experiment: Experiment,
+) -> dict:
+    job = get_job_for_experiment(
+        db,
+        experiment_id=experiment.id,
+    )
+
+    store = LocalExperimentStore(settings.experiment_result_storage_path)
+
+    try:
+        result = store.load(str(experiment.id))
+    except FileNotFoundError:
+        result = None
+
+    if result is not None:
+        errors = validate_experiment_result(result)
+
+        if errors:
+            raise RuntimeError(
+                "Stored experiment result violates " f"the research contract: {errors}"
+            )
+
+        expected_identity = {
+            "experiment_id": str(experiment.id),
+            "project_id": str(experiment.project_id),
+            "run_id": str(experiment.run_id),
+        }
+
+        for field, expected in expected_identity.items():
+            if result.get(field) != expected:
+                raise RuntimeError(
+                    "Stored experiment result " f"does not match {field}."
+                )
+
+    return {
+        "experiment_id": experiment.id,
+        "experiment_status": (experiment.status),
+        "job_status": (job.status if job is not None else None),
+        "result_available": (result is not None),
+        "result": result,
+        "job_error": (job.last_error if job is not None else None),
+    }

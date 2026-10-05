@@ -45,9 +45,17 @@ def run_population_search(
     resume_checkpoint: dict | None = None,
     assessment_store: LocalMemoryStore | None = None,
     search_space: dict | None = None,
+    llm_scheduling: str = "legacy",
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
 
+    if (
+        not isinstance(llm_scheduling, str)
+        or llm_scheduling not in {"legacy", "after_measured_feedback"}
+    ):
+        raise ValueError("Unknown LLM scheduling policy.")
+    if llm_scheduling != "legacy" and llm_client is None:
+        raise ValueError("Measured-feedback scheduling requires an LLM client.")
     if on_checkpoint is not None and not callable(on_checkpoint):
         raise ValueError("on_checkpoint must be callable or None.")
     if (
@@ -204,7 +212,31 @@ def run_population_search(
         lineage = []
         population = build_next_population(parents, offspring_per_parent=offspring_per_parent, crossover_per_pair=crossover_per_pair, random_seed=random_seed + generation - 1, lineage=lineage, **({} if search_space is None else {"search_space": search_space}))
         llm_attempts = []
-        if llm_client is not None:
+        guidance_schedule = None
+        scheduled_llm_keys = set()
+        request_llm = llm_client is not None
+        proposal_options = {}
+        if request_llm and llm_scheduling == "after_measured_feedback":
+            from backend.evolution.llm_scheduling import plan_feedback_guidance
+
+            remaining_calls = getattr(llm_client, "remaining_calls", None)
+            if type(remaining_calls) is not int:
+                remaining_calls = None
+            guidance_schedule = plan_feedback_guidance(
+                generation=generation,
+                max_generations=max_generations,
+                measured_count=len(measured),
+                parent_count=len(parents),
+                remaining_evaluations=(
+                    None if max_evaluations is None
+                    else max_evaluations - total_evaluations
+                ),
+                remaining_calls=remaining_calls,
+            )
+            request_llm = guidance_schedule["request_proposals"]
+            if request_llm:
+                proposal_options["max_attempts"] = guidance_schedule["max_proposals"]
+        if request_llm:
             previous = build_llm_feedback(list(measured.values()), list(failed.values()))
             proposal_objective = " ".join((
                 objective,
@@ -212,7 +244,7 @@ def run_population_search(
                 json.dumps(previous, sort_keys=True),
                 "Suggest a different valid configuration.",
             ))
-            proposals = generate_llm_offspring(llm_client, parents, proposal_objective, excluded_pipelines=[deepcopy(pipeline) for pipeline in [*[entry["pipeline"] for entry in [*measured.values(), *failed.values()]], *population]], **deadline_options)
+            proposals = generate_llm_offspring(llm_client, parents, proposal_objective, excluded_pipelines=[deepcopy(pipeline) for pipeline in [*[entry["pipeline"] for entry in [*measured.values(), *failed.values()]], *population]], **deadline_options, **proposal_options)
 
             lineage_seen = {pipeline_id(item) for item in population}
             for attempt in proposals["attempts"]:
@@ -238,6 +270,10 @@ def run_population_search(
                 ))
                 lineage_seen.add(identifier)
             llm_attempts = proposals["attempts"]
+            if guidance_schedule is not None:
+                scheduled_llm_keys = {
+                    _pipeline_key(item) for item in proposals["candidates"]
+                }
             population = list({
                 _pipeline_key(pipeline): pipeline
                 for pipeline in [*population, *proposals["candidates"]]
@@ -254,8 +290,25 @@ def run_population_search(
             and _pipeline_key(pipeline) not in failed
         ]
 
+        if guidance_schedule is not None:
+            admitted_pending = any(
+                _pipeline_key(item) in scheduled_llm_keys for item in pending
+            )
+            if admitted_pending:
+                pending.sort(
+                    key=lambda item: _pipeline_key(item) not in scheduled_llm_keys
+                )
+            else:
+                guidance_schedule["reserved_descendant_evaluations"] = 0
+                guidance_schedule["evaluation_cap"] = (
+                    None if max_evaluations is None
+                    else max_evaluations - total_evaluations
+                )
+
         if max_evaluations is not None:
             remaining = max_evaluations - total_evaluations
+            if guidance_schedule is not None:
+                remaining = guidance_schedule["evaluation_cap"]
             pending = pending[:remaining]
 
         new_evaluations = 0
@@ -312,6 +365,10 @@ def run_population_search(
             "generation": generation,
             "parents": deepcopy(parents),
             "llm_attempts": deepcopy(llm_attempts),
+            **(
+                {} if guidance_schedule is None
+                else {"guidance_schedule": deepcopy(guidance_schedule)}
+            ),
             "lineage": deepcopy(lineage),
             "candidate_pipelines": deepcopy(population),
             "new_evaluations": new_evaluations,
@@ -326,6 +383,10 @@ def run_population_search(
                 **(
                     {} if space_description is None
                     else {"search_space": deepcopy(space_description)}
+                ),
+                **(
+                    {} if llm_scheduling == "legacy"
+                    else {"llm_scheduling": llm_scheduling}
                 ),
                 "completed_generations": generation,
                 "history": history,
@@ -358,6 +419,10 @@ def run_population_search(
         **(
             {} if space_description is None
             else {"search_space": deepcopy(space_description)}
+        ),
+        **(
+            {} if llm_scheduling == "legacy"
+            else {"llm_scheduling": llm_scheduling}
         ),
         "best_pipeline": deepcopy(survivors[0]["pipeline"]),
         "survivors": deepcopy(survivors),

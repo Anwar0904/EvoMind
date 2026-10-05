@@ -26,6 +26,7 @@ OPTIONAL_SETTINGS = {
     "max_evaluations": None,
     "search_timeout_seconds": None,
     "search_space": None,
+    "llm_scheduling": "legacy",
 }
 
 
@@ -61,6 +62,8 @@ def prepare_search_resume(
         ):
             raise ValueError(f"Resume setting does not match checkpoint: {name}")
 
+    if saved.get("llm_scheduling", "legacy") != "legacy":
+        raise ValueError("Measured-feedback LLM checkpoint resume is not supported yet.")
     if saved.get("llm_enabled", False):
         raise ValueError("LLM checkpoint resume is not supported yet.")
     if any(

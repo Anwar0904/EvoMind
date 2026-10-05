@@ -21,13 +21,13 @@ def propose_pipeline(
     prompt = (
         "You are proposing a configuration for EvoMind.\n"
         "Return only one complete JSON object, with no Markdown or explanation.\n"
-        "Keep schema_version 1.0, task_type classification, and model "
-        "logistic_regression.\n"
+        "Keep schema_version 1.0 and task_type classification.\n"
+        "Choose only a model family and hyperparameters permitted by the "
+        "response schema and any benchmark controls below.\n"
         "Keep numeric imputer median, categorical imputer most_frequent, "
         "encoder one_hot, and handle_unknown ignore.\n"
-        "You may change numeric scaler to standard or none; "
-        "C to a positive number; max_iter to a positive integer; "
-        "and class_weight to null or balanced.\n"
+        "Numeric scaler may be standard or none. Keep all settings "
+        "within the response schema and preserve fixed benchmark controls.\n"
         f"Objective: {objective}\n"
         f"Current pipeline: {json.dumps(current_pipeline, sort_keys=True)}"
     )

@@ -30,8 +30,16 @@ def run_csv_classification_search(
     llm_client=None,
     max_llm_calls: int = 1,
     max_call_seconds: float = 60,
+    llm_scheduling: str = "legacy",
 ) -> dict:
     """Run one bounded strategy using eligible CSV development data only."""
+    if (
+        not isinstance(llm_scheduling, str)
+        or llm_scheduling not in {"legacy", "after_measured_feedback"}
+    ):
+        raise ValueError("Unknown LLM scheduling policy.")
+    if llm_scheduling != "legacy" and strategy != "llm_guided":
+        raise ValueError("Measured-feedback scheduling requires llm_guided.")
     strategies = {"random", "mutation_only", "llm_guided"}
     if strategy not in strategies:
         raise ValueError("Unknown CSV search strategy.")
@@ -105,6 +113,10 @@ def run_csv_classification_search(
             survivor_count=2,
             max_generations=10,
             llm_client=bounded_client,
+            **(
+                {} if llm_scheduling == "legacy"
+                else {"llm_scheduling": llm_scheduling}
+            ),
             search_space=deepcopy(space),
             **deepcopy(controls),
         )
@@ -123,7 +135,14 @@ def run_csv_classification_search(
         "data_provenance": deepcopy(prepared.provenance),
         "development_assessment": deepcopy(prepared.assessment),
         "search_space": describe_classification_search_space(space),
-        "controls": {**deepcopy(controls), "sampling_seed": sampling_seed},
+        "controls": {
+            **deepcopy(controls),
+            "sampling_seed": sampling_seed,
+            **(
+                {} if llm_scheduling == "legacy"
+                else {"llm_scheduling": llm_scheduling}
+            ),
+        },
         "result": deepcopy(result),
         "actual_fit_evaluations": fits,
         "actual_model_calls": calls,

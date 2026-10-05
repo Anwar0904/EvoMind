@@ -16,8 +16,13 @@ def generate_llm_offspring(
     *,
     deadline_at: float | None = None,
     excluded_pipelines: list[dict] | None = None,
+    max_attempts: int | None = None,
 ) -> dict:
     """Request one LLM offspring per parent and record each attempt."""
+    if max_attempts is not None and (
+        type(max_attempts) is not int or max_attempts < 1
+    ):
+        raise ValueError("max_attempts must be a positive integer or None.")
     if not parents:
         raise ValueError("At least one parent is required.")
     if not isinstance(objective, str) or not objective.strip():
@@ -49,6 +54,8 @@ def generate_llm_offspring(
 
     budget_exhausted = False
     for index, parent in enumerate(parents):
+        if max_attempts is not None and len(attempts) >= max_attempts:
+            break
         remaining_calls = getattr(client, "remaining_calls", None)
         if type(remaining_calls) is int and remaining_calls <= 0:
             budget_exhausted = True
@@ -90,6 +97,8 @@ def generate_llm_offspring(
         })
 
     result = {"candidates": candidates, "attempts": attempts}
+    if max_attempts is not None:
+        result["unattempted_count"] = len(parents) - len(attempts)
     if budget_exhausted:
         result["call_budget_exhausted"] = True
         result["unattempted_count"] = len(parents) - len(attempts)

@@ -1535,6 +1535,9 @@
                     }
                   }
                 }
+              },
+              "guidance_schedule": {
+                "type": "object"
               }
             }
           },
@@ -1558,6 +1561,11 @@
         "search_space": {
           "type": "object",
           "minProperties": 1
+        },
+        "llm_scheduling": {
+          "enum": [
+            "after_measured_feedback"
+          ]
         }
       }
     },

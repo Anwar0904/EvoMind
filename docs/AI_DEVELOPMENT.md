@@ -2034,3 +2034,126 @@ This smoke test establishes execution and accounting, not comparative
 research performance. Live LLM-guided CSV execution has not been validated
 by this smoke test. Reserved-test evaluation and promotion are not
 performed. CSV search checkpoint/resume is not exposed by this wrapper.
+
+## Bounded final evaluation of saved CSV searches
+
+The final-evaluation command reads a saved CSV search report and freezes its
+development-selected winner. It verifies the declared search grid, recorded
+ranking, feature selections, fit accounting, source provenance, and reconstructed
+partition fingerprints before starting a worker. Population results reuse the
+existing search-record and lineage validators; random rankings must match their
+completed, converged evaluations.
+
+The worker trains the selected pipeline on development rows and evaluates it on
+reserved test rows. Preprocessing is fitted through the existing training
+pipeline using development data only. Evaluation runs in a separate process with
+a finite timeout and termination/kill cleanup. No provider calls are made.
+
+Example, using the unchanged CSV that produced the saved search:
+
+    python -m scripts.demo_csv_final_evaluation --csv datasets/local/example.csv --search-report artifacts/evaluations/csv_search/SEARCH_ID.json --timeout 60
+
+Receipts are saved under artifacts/evaluations/csv_final, keyed by the canonical
+saved-search SHA-256. Exclusive receipt creation reserves an attempt before the
+worker starts. Completed, failed, interrupted, or partially written receipts
+block subsequent attempts with the same report in that directory. Successful
+receipts record the selected pipeline, partition fingerprints, final metrics,
+convergence, one completed final fit, zero provider calls, and promotion disabled.
+Failed attempts record an error type without asserting that a fit completed.
+Receipt updates use atomic replacement.
+
+Repeat protection is scoped to an unchanged report and receipt directory.
+Changing the report, deleting receipts, or using another directory can bypass
+that scope. Content hashes and consistency checks do not authenticate reports
+against deliberate rewriting. Keep receipts and freeze the experiment protocol
+before evaluating research test partitions. Test results must not guide further
+tuning of the same experiment. Leakage is not certified, and one held-out
+evaluation does not establish generalization or an LLM advantage.
+
+Validation includes source/partition changes, inconsistent selection, grid
+identity, population records, independent snapshots, bounded worker cleanup,
+failed receipts, repeat blocking, and concurrent reservations. A synthetic CLI
+smoke completed two random-search fits and one final fit with zero provider calls.
+It preserved the CSV and saved search and blocked a repeated final evaluation.
+Its perfect synthetic scores are workflow evidence only.
+
+## Measured-feedback LLM scheduling
+
+The default scheduling policy remains legacy, preserving immediate proposal
+requests and the existing evaluation order. The optional
+after_measured_feedback policy waits for completed development measurements
+before requesting proposals. It does not use reserved test metrics.
+
+Enable it in the CSV command with --strategy llm_guided and
+--llm-scheduling after_measured_feedback. The multidataset ablation command
+accepts the same scheduling option and applies it only to its guided arm.
+Random and mutation-only retain their existing search behavior and fit caps.
+Saved CSV controls, guided results, benchmark variant metadata, generation
+schedules, and checkpoints identify the selected policy.
+
+The policy bounds proposal attempts by available parents, known remaining
+provider calls, and available evaluation slots. Admitted unseen LLM proposals
+receive evaluation priority. When another generation is available and the fit
+budget permits, one evaluation slot is reserved for that later generation.
+A non-terminal generation with only one fit left requests no new proposal.
+The final generation can use its last fit for a direct proposal without
+reserving a descendant slot. Failed or duplicate proposals release the
+reservation when no unseen proposal was admitted.
+
+Survivor selection remains based on measured performance and convergence.
+A reservation creates an opportunity for descendants; it does not force LLM
+ancestry or guarantee that a descendant is generated, evaluated, or wins.
+Deadlines, evaluation failures, duplicates, and selection can still prevent
+the opportunity from producing a completed descendant evaluation. A small
+budget may finish initial evaluation without making any provider call.
+
+Schedules record their decision inputs and evaluation allowances. Search-record
+validation checks decisions against prior measured configurations, recorded
+attempts, fit limits, and the declared policy. Checkpoints retain the policy.
+Measured-feedback LLM checkpoints cannot be resumed as mutation-only searches;
+LLM checkpoint resume remains unsupported. Provider-call accounting is recorded
+separately by the bounded client. Record consistency does not authenticate
+execution or prove that guidance caused a performance difference.
+
+Validation includes feedback before proposals, evaluation priority, bounded
+attempts, reservation release, direct proposals in the final generation,
+an evaluated descendant of a selected proposal in a controlled mocked test,
+unchanged legacy behavior, CLI/control forwarding, altered scheduling records,
+real development-fit record/checkpoint validation, resume rejection, and
+compatibility with CSV final-input verification. These tests make no live LLM
+requests and do not establish research improvement.
+
+## Proposal rejection diagnostics
+
+GridBoundedBenchmarkClient records rejection_reason for failed calls:
+provider_error, non_string_response, invalid_json, invalid_pipeline,
+grid_identity_error, outside_grid, or request_schema_violation.
+
+These categories describe the validation stage. They do not identify
+every offending field or recover a rejected response from an older run.
+Provider errors can include validation errors raised inside a provider
+adapter before it returns a response.
+
+The existing prompt_sha256 identifies the incoming prompt.
+submitted_prompt_sha256 identifies the complete prompt passed to the
+wrapped client, including benchmark instructions. A provider adapter
+may append its own schema instructions afterward.
+
+Raw response content and provider exception messages are not added to
+call records. Response hashes and existing normalized provider metadata
+remain available.
+
+For outside_grid rejections, equal_grid_candidate_different_hash records
+whether the decoded candidate compares equal to a declared candidate
+despite having a different content hash. Tests reproduce this with
+C=1 versus C=1.0. Acceptance remains based on existing hashes; numeric
+canonicalization is not implemented by this change.
+
+The general proposal prompt now defers model-family choices to the
+response schema and benchmark controls. It no longer conflicts with
+mixed logistic-regression/random-forest search. Mixed benchmark
+instructions use a real newline.
+
+Prompt wording changed. Future experiments must retain code provenance
+and submitted-prompt hashes and be distinguished from earlier pilots.
+No performance improvement is established by these changes.

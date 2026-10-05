@@ -86,6 +86,8 @@ def validate_search_record(record: dict) -> None:
         validate_generation_lineage(generation)
 
     _validate_recorded_search_space(record["configuration"], result)
+    from backend.evolution.guidance_records import validate_guidance_history
+    validate_guidance_history(record["configuration"], result)
 
 
 def build_search_record(
@@ -99,6 +101,8 @@ def build_search_record(
 ) -> dict:
     """Build an independent, versioned snapshot of a returned search."""
     configuration = deepcopy(configuration)
+    if "llm_scheduling" in result:
+        configuration.setdefault("llm_scheduling", result["llm_scheduling"])
     if "search_space" in result:
         configuration.setdefault("search_space", deepcopy(result["search_space"]))
     record = {

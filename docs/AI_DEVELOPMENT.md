@@ -2336,3 +2336,41 @@ The optional Qwen tokenizer audit is separate from the search runtime.
 OpenAI and Anthropic token audits remain future provider-specific work.
 Portable Python file operations are used; hardware performance and exact
 experiment reproducibility are not guaranteed across machines.
+
+## Read-only development-study outcome reporting
+
+After initialization, report the retained ledger with:
+
+    python -m scripts.report_llm_guidance_study --ledger-root artifacts/evaluations/llm_guidance_development_v1 --output artifacts/evaluations/study_reports/development_v1_snapshot.json
+
+The output must be outside the source ledger and must not already exist.
+Use a new output filename for each snapshot. Reporting performs no provider
+requests, model fits, initialization, retry, or resume.
+
+Every planned dataset/seed remains visible, including unstarted batches,
+reservations without outcomes, and cases missing from failed batches.
+A reservation without an outcome does not establish that execution is
+still running. Completed case files from partial batches are included
+and explicitly labelled with the batch status.
+
+Missing champions remain missing scores. Dataset comparisons show every
+planned seed, usable/excluded counts and reasons, paired differences,
+mean, sample standard deviation, and exact wins/ties/losses. The 0.005
+practical reference is not an automatic acceptance or significance rule.
+
+Permanent reserved caps, outcome-reported actual usage, and usage visible
+in saved case files are separate. Unknown actual usage remains null;
+recorded case counts may omit interrupted work and never refund budgets.
+
+Case reports retain provider statuses, rejection reasons, available
+response metadata, recorded call durations, and proposal participation.
+Nonconvergence counts describe admitted completed LLM proposals.
+The existing attribution validator supplies winner origin, LLM roots,
+evaluated descendants, and work outside completed history. Ancestry is
+descriptive provenance rather than evidence of causal benefit.
+
+Inconsistent or malformed artifacts stop reporting. Completed outcomes
+require matching per-case files, summary, and resource counts. Source
+bytes and expected artifact inventories are checked for changes during
+reporting. This detects observed changes; it is not a filesystem lock,
+execution authentication, or protection against coordinated tampering.

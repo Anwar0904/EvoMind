@@ -58,7 +58,13 @@ def build_llm_feedback(measured: list[dict], failed: list[dict], *, limit=5):
 class NoveltyConstrainedClient:
     """Expose known configurations to the model and exclude them in its schema."""
 
-    def __init__(self, client, excluded_pipelines):
+    def __init__(self, client, excluded_pipelines, *, feedback_format="legacy"):
+        if (
+            not isinstance(feedback_format, str)
+            or feedback_format not in {"legacy", "compact"}
+        ):
+            raise ValueError("Unknown LLM feedback format.")
+        self.feedback_format = feedback_format
         self.client = client
         self.excluded_pipelines = deepcopy(excluded_pipelines)
 
@@ -69,6 +75,7 @@ class NoveltyConstrainedClient:
         schema.setdefault("allOf", []).append({
             "not": {"enum": deepcopy(self.excluded_pipelines)}
         })
+        original_prompt = prompt
         recent = self.excluded_pipelines[-20:]
         prompt = (
             prompt
@@ -77,6 +84,14 @@ class NoveltyConstrainedClient:
             + "Recent known configurations: "
             + json.dumps(recent, sort_keys=True, allow_nan=False)
         )
+        if self.feedback_format == "compact":
+            prompt = (
+                original_prompt
+                + "\nDo not return an already known configuration. "
+                + "The response schema excludes the full known set of "
+                + str(len(self.excluded_pipelines))
+                + " configurations. Follow those exclusions."
+            )
         options = {"schema": schema}
         if timeout_seconds is not None:
             options["timeout_seconds"] = timeout_seconds

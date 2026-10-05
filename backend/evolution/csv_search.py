@@ -31,6 +31,7 @@ def run_csv_classification_search(
     max_llm_calls: int = 1,
     max_call_seconds: float = 60,
     llm_scheduling: str = "legacy",
+    llm_feedback_format: str = "legacy",
 ) -> dict:
     """Run one bounded strategy using eligible CSV development data only."""
     if (
@@ -40,6 +41,13 @@ def run_csv_classification_search(
         raise ValueError("Unknown LLM scheduling policy.")
     if llm_scheduling != "legacy" and strategy != "llm_guided":
         raise ValueError("Measured-feedback scheduling requires llm_guided.")
+    if (
+        not isinstance(llm_feedback_format, str)
+        or llm_feedback_format not in {"legacy", "compact"}
+    ):
+        raise ValueError("Unknown LLM feedback format.")
+    if llm_feedback_format != "legacy" and strategy != "llm_guided":
+        raise ValueError("Compact feedback requires llm_guided.")
     strategies = {"random", "mutation_only", "llm_guided"}
     if strategy not in strategies:
         raise ValueError("Unknown CSV search strategy.")
@@ -114,6 +122,10 @@ def run_csv_classification_search(
             max_generations=10,
             llm_client=bounded_client,
             **(
+                {} if llm_feedback_format == "legacy"
+                else {"llm_feedback_format": llm_feedback_format}
+            ),
+            **(
                 {} if llm_scheduling == "legacy"
                 else {"llm_scheduling": llm_scheduling}
             ),
@@ -138,6 +150,10 @@ def run_csv_classification_search(
         "controls": {
             **deepcopy(controls),
             "sampling_seed": sampling_seed,
+            **(
+                {} if llm_feedback_format == "legacy"
+                else {"llm_feedback_format": llm_feedback_format}
+            ),
             **(
                 {} if llm_scheduling == "legacy"
                 else {"llm_scheduling": llm_scheduling}

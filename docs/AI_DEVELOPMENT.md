@@ -2189,3 +2189,41 @@ Existing pipeline IDs, saved search-space hashes, checkpoints, and
 historical pilot results are not rewritten. This fixes a reproducible
 numeric-format rejection case; it does not establish the cause of an
 older rejected proposal or demonstrate better search performance.
+
+## Compact measured feedback
+
+LLM-guided CSV search and benchmark commands support the explicit option
+`--llm-feedback-format compact`. The default remains `legacy`.
+
+Feedback format and proposal scheduling are separate controls. Combine
+`--llm-scheduling after_measured_feedback` with
+`--llm-feedback-format compact` to request proposals after measurements
+are available and send those measurements in compact form.
+
+Compact feedback stores selected pipeline configurations once and
+references them by configuration identity. It preserves measured scores,
+convergence status, best-converged selection, recent evidence, and total
+measurement and failure counts. Shared fixed settings are stored once
+when selected configurations share them.
+
+Failure summaries omit raw messages and retain recognized error types.
+An observed convergence warning for unscaled logistic regression may
+produce a suggestion to consider standard scaling. This suggestion does
+not guarantee improvement or change candidate eligibility.
+
+Novelty checks still exclude the full known configuration set through
+the response schema. Compact feedback reduces repeated prompt text in
+the controlled regression fixture, but does not guarantee fewer provider
+tokens, lower latency, or better search results. Providers may also
+serialize the full response schema, so this option does not impose a
+complete context-size bound.
+
+Compact format is recorded in search controls, results, generation
+history, and checkpoint state. Validators check consistency between
+these fields; this is not cryptographic authentication of execution.
+Resuming compact-feedback LLM checkpoints remains unsupported.
+
+Regression coverage checks evidence preservation, prompt forwarding,
+full-set novelty exclusions, invalid controls, record and checkpoint
+consistency, and real-fit CSV final-input verification. These checks
+establish integration behavior, not an LLM performance advantage.

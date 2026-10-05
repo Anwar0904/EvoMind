@@ -17,8 +17,14 @@ def generate_llm_offspring(
     deadline_at: float | None = None,
     excluded_pipelines: list[dict] | None = None,
     max_attempts: int | None = None,
+    feedback_format: str = "legacy",
 ) -> dict:
     """Request one LLM offspring per parent and record each attempt."""
+    if (
+        not isinstance(feedback_format, str)
+        or feedback_format not in {"legacy", "compact"}
+    ):
+        raise ValueError("Unknown LLM feedback format.")
     if max_attempts is not None and (
         type(max_attempts) is not int or max_attempts < 1
     ):
@@ -69,7 +75,9 @@ def generate_llm_offspring(
 
         try:
             candidate = propose_pipeline(
-                NoveltyConstrainedClient(client, known),
+                NoveltyConstrainedClient(
+                    client, known, feedback_format=feedback_format,
+                ),
                 parent, objective, **proposal_options
             )
             key = json.dumps(candidate, sort_keys=True, allow_nan=False)

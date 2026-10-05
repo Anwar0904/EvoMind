@@ -42,6 +42,10 @@ def parse_args(argv=None):
         default="legacy",
         help="Optional measured-feedback proposal scheduling.",
     )
+    parser.add_argument(
+        "--llm-feedback-format", choices=("legacy", "compact"),
+        default="legacy", help="Format of measured evidence sent to the LLM.",
+    )
     parser.add_argument("--max-llm-calls", type=int, default=1)
     parser.add_argument("--total-max-llm-calls", type=int, default=2)
     parser.add_argument("--model", default=None)
@@ -128,6 +132,12 @@ def run_benchmark(args):
         or llm_scheduling not in {"legacy", "after_measured_feedback"}
     ):
         raise ValueError("Unknown LLM scheduling policy.")
+    llm_feedback_format = getattr(args, "llm_feedback_format", "legacy")
+    if (
+        not isinstance(llm_feedback_format, str)
+        or llm_feedback_format not in {"legacy", "compact"}
+    ):
+        raise ValueError("Unknown LLM feedback format.")
     # Preflight every case before any search or provider request.
     prepared = []
     for name in args.datasets:
@@ -199,6 +209,11 @@ def run_benchmark(args):
                 offspring_per_parent=2, survivor_count=2,
                 max_generations=10, llm_client=proposal_client,
                 **(
+                    {"llm_feedback_format": llm_feedback_format}
+                    if strategy == "llm_guided" and llm_feedback_format != "legacy"
+                    else {}
+                ),
+                **(
                     {"llm_scheduling": llm_scheduling}
                     if strategy == "llm_guided" and llm_scheduling != "legacy"
                     else {}
@@ -240,6 +255,10 @@ def run_benchmark(args):
                 "runtime_provenance": deepcopy(runtime_provenance),
                 "model_requested": args.model,
                 **(
+                    {} if llm_feedback_format == "legacy"
+                    else {"feedback_format": llm_feedback_format}
+                ),
+                **(
                     {} if llm_scheduling == "legacy"
                     else {"scheduling_policy": llm_scheduling}
                 ),
@@ -277,6 +296,10 @@ def run_benchmark(args):
             "cache_generation_exclusion_and_call_scheduling"
             if llm_scheduling == "legacy"
             else "measured_feedback_proposal_priority_and_descendant_reservation"
+        ) + ("_compact_feedback_v1" if llm_feedback_format == "compact" else ""),
+        **(
+            {} if llm_feedback_format == "legacy"
+            else {"llm_feedback_format": llm_feedback_format}
         ),
         **(
             {} if llm_scheduling == "legacy"

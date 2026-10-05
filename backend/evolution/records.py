@@ -88,6 +88,8 @@ def validate_search_record(record: dict) -> None:
     _validate_recorded_search_space(record["configuration"], result)
     from backend.evolution.guidance_records import validate_guidance_history
     validate_guidance_history(record["configuration"], result)
+    from backend.evolution.compact_feedback import validate_feedback_format_history
+    validate_feedback_format_history(record["configuration"], result)
 
 
 def build_search_record(
@@ -101,6 +103,8 @@ def build_search_record(
 ) -> dict:
     """Build an independent, versioned snapshot of a returned search."""
     configuration = deepcopy(configuration)
+    if "llm_feedback_format" in result:
+        configuration.setdefault("llm_feedback_format", result["llm_feedback_format"])
     if "llm_scheduling" in result:
         configuration.setdefault("llm_scheduling", result["llm_scheduling"])
     if "search_space" in result:

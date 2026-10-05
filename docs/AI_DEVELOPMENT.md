@@ -2286,3 +2286,53 @@ pilots using code provenance and submitted-prompt hashes.
 Regression coverage checks configuration reconstruction, recent ordering,
 omission counts, independent snapshots, invalid inputs, full exclusions,
 timeout forwarding, and duplicate rejection with an exhausted call cap.
+
+## Persistent development-study accounting
+
+The optional benchmark controls --study-ledger and --study-batch connect
+a run to a previously initialized finite study plan. Both controls must
+be supplied together. A batch runs exactly one declared dataset with
+the frozen seeds, provider settings, search controls, and resource caps.
+
+scripts.initialize_llm_guidance_study initializes the current protocol:
+iris, wine, and breast_cancer; joint seeds 101, 103, 107, 109, and 113;
+16 candidate fits per strategy and two provider calls per guided case.
+Each dataset batch reserves up to 240 fits and 10 generation calls.
+The complete matrix reserves up to 720 fits and 30 generation calls.
+
+Initialization requires a clean committed checkout, the context-amended
+protocol, and the retained verified synthetic readiness receipt. It
+records code/dependency provenance, Ollama identity and runtime metadata,
+dataset fingerprints, development/validation/reserved partition evidence,
+and shared search-space identity. Metadata requests and data preparation
+perform no generation or model fits. The initializer rejects existing
+planned case files in the normal benchmark artifact directory.
+
+Before reserving a batch, the runner checks its frozen controls,
+provenance, protocol/readiness hashes, provider runtime, and dataset
+evidence. An existing reservation or outcome blocks batch execution.
+Exclusive file creation allows only one concurrent claimant for a batch.
+The provider identity/configuration/environment snapshot is checked again
+before the underlying runner begins its search.
+
+Reservations permanently consume the full planned batch caps. Completed
+outcomes record actual counts separately, without refunding unused budget.
+Failures and interruptions preserve the claim; actual consumption may
+remain unknown. A hard interruption may leave only a started reservation.
+Do not remove that claim or automatically rerun the batch.
+
+Completed case files and the summary are saved beneath the ledger's
+results directory. Failed runs retain any previously saved case files.
+Recovery requires inspection and a documented protocol amendment; this
+implementation does not resume partially executed dataset batches.
+
+The ledger relies on retained, unmodified local files and use of the
+configured runner. Deleting/copying the ledger, using a different root,
+or running the ordinary benchmark command outside it can bypass this
+accounting scope. It is not a global or tamper-proof execution service.
+Hashes identify evidence; they do not authenticate user-edited files.
+
+The optional Qwen tokenizer audit is separate from the search runtime.
+OpenAI and Anthropic token audits remain future provider-specific work.
+Portable Python file operations are used; hardware performance and exact
+experiment reproducibility are not guaranteed across machines.

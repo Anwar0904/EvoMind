@@ -57,7 +57,17 @@ def parse_args(argv=None):
         "--duplicate-policy", choices=("reject", "unique_features"),
         default="reject",
     )
+    parser.add_argument(
+        "--study-ledger", type=Path, default=None,
+        help="Existing persistent study ledger directory.",
+    )
+    parser.add_argument(
+        "--study-batch", default=None,
+        help="Dataset batch identity in the frozen ledger.",
+    )
     args = parser.parse_args(argv)
+    if (args.study_ledger is None) != (args.study_batch is None):
+        parser.error("--study-ledger and --study-batch must be supplied together.")
     try:
         validate_provider_arguments(args)
         args.generation_options = _validated_generation_options(args.generation_options)
@@ -125,7 +135,7 @@ def save_json(path, value):
         raise ValueError("Saved benchmark differs on JSON readback.")
 
 
-def run_benchmark(args):
+def _run_benchmark(args):
     llm_scheduling = getattr(args, "llm_scheduling", "legacy")
     if (
         not isinstance(llm_scheduling, str)
@@ -174,11 +184,20 @@ def run_benchmark(args):
     space_description = (
         None if space is None else describe_classification_search_space(space)
     )
-    destination = Path("artifacts/evaluations/multidataset_llm_ablations") / str(uuid4())
+    requested_destination = getattr(args, "_study_output_directory", None)
+    destination = (
+        Path(requested_destination) if requested_destination is not None
+        else Path("artifacts/evaluations/multidataset_llm_ablations") / str(uuid4())
+    )
     destination.mkdir(parents=True, exist_ok=False)
     cases = []
     provider = create_llm_client(args.provider, args.model, timeout_seconds=args.timeout, max_output_tokens=args.max_output_tokens, generation_options=args.generation_options)
     runtime_provenance = collect_provider_runtime_provenance(provider)
+    expected_runtime = getattr(args, "_study_expected_runtime", None)
+    if expected_runtime is not None:
+        for field in ("model_identity", "configuration", "environment"):
+            if runtime_provenance.get(field) != expected_runtime.get(field):
+                raise ValueError("Provider runtime changed before search.")
     for name, seed, X, y, reserved_rows, preparation in prepared:
         controls = {
             "numeric_columns": list(X.columns),
@@ -330,6 +349,128 @@ def run_benchmark(args):
     print("Actual fits:", actual_fits, "| actual provider calls:", actual_calls)
     print("Saved benchmark:", destination / "summary.json")
     print("PASS: study caps respected and JSON readback matched")
+    return report
+
+
+def study_benchmark_controls(args):
+    """Controls shared by all dataset batches in one frozen study."""
+    fields = (
+        "seeds", "max_evaluations", "search_space", "llm_scheduling",
+        "llm_feedback_format", "max_llm_calls", "provider", "model",
+        "max_output_tokens", "timeout", "generation_options", "duplicate_policy",
+    )
+    return {field: deepcopy(getattr(args, field, None)) for field in fields}
+
+
+def run_benchmark(args):
+    from copy import copy
+    import hashlib
+    from backend.evaluation.study_ledger import StudyLedger
+    from backend.experiments.provenance import collect_code_provenance
+
+    root = getattr(args, "study_ledger", None)
+    key = getattr(args, "study_batch", None)
+    if root is None and key is None:
+        return _run_benchmark(args)
+    if root is None or key is None:
+        raise ValueError("Study ledger and batch must be supplied together.")
+    if args.datasets != [key]:
+        raise ValueError("A ledger batch must run exactly its declared dataset.")
+
+    ledger = StudyLedger(root)
+    configuration = ledger.manifest["configuration"]
+    if configuration.get("benchmark_controls") != study_benchmark_controls(args):
+        raise ValueError("Benchmark controls differ from the frozen study.")
+
+    provenance = collect_code_provenance()
+    if (
+        provenance["git_metadata_status"] != "available"
+        or provenance["working_tree_dirty"] is not False
+        or provenance != configuration.get("code_provenance")
+    ):
+        raise ValueError("Code or dependency provenance differs from the study.")
+
+    protocol = Path(
+        "research/experiments/llm_guidance_development_protocol_v1.md"
+    )
+    readiness = Path(
+        "artifacts/evaluations/llm_readiness/"
+        "development_protocol_v1_context.json"
+    )
+    for file, field in (
+        (protocol, "protocol_sha256"), (readiness, "readiness_sha256"),
+    ):
+        digest = hashlib.sha256(file.read_bytes()).hexdigest()
+        if digest != configuration.get(field):
+            raise ValueError("Protocol or readiness evidence changed.")
+    evidence = json.loads(readiness.read_text(encoding="utf-8"))
+    if evidence.get("status") != "verified" or evidence.get("actual_fits") != 0:
+        raise ValueError("Verified context readiness evidence is required.")
+
+    selected = [
+        batch for batch in ledger.manifest["batches"] if batch["key"] == key
+    ]
+    expected_fits = len(args.seeds) * len(STRATEGIES) * args.max_evaluations
+    expected_calls = len(args.seeds) * args.max_llm_calls
+    if len(selected) != 1 or selected[0] != {
+        "key": key, "fits": expected_fits, "calls": expected_calls,
+    }:
+        raise ValueError("Requested batch differs from its reserved resource plan.")
+    if (
+        args.planned_fit_cap != expected_fits
+        or args.planned_call_cap != expected_calls
+        or args.total_max_evaluations < expected_fits
+        or args.total_max_llm_calls < expected_calls
+    ):
+        raise ValueError("Command caps differ from its planned batch.")
+
+    # Reject completed/claimed batches before metadata requests.
+    ledger.check_available(key)
+    from backend.evaluation.study_inputs import (
+        collect_study_dataset, collect_study_runtime,
+    )
+    runtime = collect_study_runtime(args)
+    if runtime != configuration.get("provider_runtime"):
+        raise ValueError("Provider runtime differs from the frozen study.")
+    dataset_evidence = collect_study_dataset(args, key)
+    if dataset_evidence != configuration.get("datasets", {}).get(key):
+        raise ValueError("Dataset or partitions differ from the frozen study.")
+
+    reservation = ledger.reserve(key)
+    destination = ledger.root / "results" / reservation["reservation_id"]
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    bounded_args = copy(args)
+    bounded_args._study_output_directory = destination
+    bounded_args._study_expected_runtime = deepcopy(runtime)
+
+    try:
+        report = _run_benchmark(bounded_args)
+        expected_cases = {(key, seed) for seed in args.seeds}
+        actual_cases = [
+            (case["dataset"], case["joint_seed"]) for case in report["cases"]
+        ]
+        if len(actual_cases) != len(expected_cases) or set(actual_cases) != expected_cases:
+            raise ValueError("Saved report differs from the planned case identities.")
+        ledger.record_outcome(
+            reservation, status="completed",
+            actual_fits=report["actual_fit_evaluations"],
+            actual_calls=report["actual_model_calls"],
+            evidence={"summary_path": str(destination / "summary.json")},
+        )
+    except BaseException as exc:
+        # Interrupted work keeps the complete reservation. Counts may be unknown.
+        try:
+            ledger.record_outcome(
+                reservation, status="failed",
+                evidence={
+                    "error_type": type(exc).__name__,
+                    "artifact_directory": str(destination),
+                },
+            )
+        except (OSError, ValueError):
+            # The immutable claim still blocks repetition if outcome saving fails.
+            pass
+        raise
     return report
 
 

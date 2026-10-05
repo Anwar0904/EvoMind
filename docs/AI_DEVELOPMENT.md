@@ -2255,3 +2255,34 @@ provider failures do not receive request-schema diagnostics.
 Regression tests cover exclusions in both grid modes, equivalent numeric
 duplicates, parameter paths, sensitive-content omission, bounded output,
 and unchanged success and provider-failure behavior.
+
+## Compact known-configuration context
+
+Compact-feedback proposals include compact_known_configurations_v1:
+a prompt view of up to 20 recent configurations supplied to the novelty
+wrapper. This set can include evaluated, failed, and pending candidates.
+
+When configurations share fixed settings, those settings appear once.
+Each entry supplies its model and numeric scaler. Otherwise an entry
+contains the full pipeline. Known, shown, and omitted counts are recorded.
+
+Instructions explain that changing numeric spelling or JSON key order
+does not create a new configuration, and that the model must return a
+complete pipeline rather than the compact representation.
+
+The response schema still excludes the full known set, including entries
+omitted from the prompt view. Duplicate proposals remain rejected.
+Provider-call caps and timeouts remain enforced; no automatic retry is
+introduced. Legacy feedback behavior remains unchanged.
+
+The additional context can increase prompt length. The 20-entry limit
+does not impose a token bound on the full provider request or schema.
+No reduction in duplicate proposals, latency, or search cost is claimed
+without live experimental evidence.
+
+This prompt revision must be distinguished from earlier compact-feedback
+pilots using code provenance and submitted-prompt hashes.
+
+Regression coverage checks configuration reconstruction, recent ordering,
+omission counts, independent snapshots, invalid inputs, full exclusions,
+timeout forwarding, and duplicate rejection with an exhausted call cap.

@@ -235,3 +235,38 @@ readiness requirement.
 
 Tokenizer tooling remains optional and outside the search runtime.
 OpenAI and Anthropic need their own provider-specific audits when studied.
+
+## Readiness result and accounting implementation
+
+The single permitted synthetic readiness generation completed on code
+revision 4c66d6c. Ollama reported prompt_eval_count=4139, matching the
+locally rendered input count, and eval_count=1 with done_reason=length.
+Elapsed client time was 161.37964921398088 seconds. No model fits occurred.
+The readiness allowance is consumed; do not repeat it.
+
+Retained receipt:
+artifacts/evaluations/llm_readiness/development_protocol_v1_context.json
+
+This verifies the audited synthetic request's reported input count at
+num_ctx=8192. It does not prove a worst-case bound for every history or
+establish full-proposal latency or quality.
+
+Persistent accounting now uses three dataset batch slots, each reserving
+240 fits and 10 generation calls before execution. Reservations remain
+consumed after completion, failure, or interruption. Actual counts are
+reported separately where known. An incomplete batch cannot automatically
+resume or rerun under this implementation.
+
+Initialize the ledger only after the accounting implementation is merged,
+required checks pass, and the checkout is clean. The manifest records that
+exact implementation commit and the frozen protocol, readiness, provider,
+environment, dataset, partition, and grid evidence. Verify that intervening
+accounting changes did not alter the frozen optimization/prompt behavior.
+
+All matrix runs must use the same retained ledger through --study-ledger
+and --study-batch. An ordinary benchmark run outside that ledger is not an
+accounted run of this matrix. Do not initialize a replacement ledger to
+repeat completed or unfavorable cases.
+
+Before execution, still confirm attribution/failure reporting and the
+planned-case review. This document update itself performs no matrix work.

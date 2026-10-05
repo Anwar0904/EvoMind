@@ -9,6 +9,66 @@ from backend.evolution.random_search import random_search_candidates
 from backend.ml.validation import validate_pipeline
 
 
+
+def _request_schema_diagnostics(validator, candidate, canonical):
+    """Record bounded constraint details without response values or messages."""
+    from itertools import islice
+
+    errors = list(islice(validator.iter_errors(candidate), 6))
+    if not errors:
+        errors = list(islice(validator.iter_errors(canonical), 6))
+
+    allowed_path_names = {
+        "schema_version", "task_type", "preprocessing", "numeric",
+        "categorical", "imputer", "scaler", "encoder", "handle_unknown",
+        "model", "name", "hyperparameters", "C", "max_iter",
+        "class_weight", "n_estimators", "max_depth", "min_samples_leaf",
+        "max_features", "random_state",
+    }
+    allowed_keywords = {
+        "not", "enum", "const", "type", "required", "additionalProperties",
+        "allOf", "anyOf", "oneOf", "minimum", "maximum",
+        "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+        "minProperties", "maxProperties", "minItems", "maxItems",
+        "uniqueItems", "pattern", "minLength", "maxLength", "format",
+    }
+
+    details = []
+    for error in errors[:5]:
+        constraint = error.validator_value
+        excluded_known = (
+            error.validator == "not"
+            and isinstance(constraint, dict)
+            and isinstance(constraint.get("enum"), list)
+            and (
+                candidate in constraint["enum"]
+                or canonical in constraint["enum"]
+            )
+        )
+        details.append({
+            "category": (
+                "excluded_known_configuration"
+                if excluded_known else "schema_constraint"
+            ),
+            "keyword": (
+                error.validator
+                if error.validator in allowed_keywords else "other"
+            ),
+            "instance_path": [
+                part if type(part) is int or (
+                    isinstance(part, str) and part in allowed_path_names
+                ) else "<other>"
+                for part in list(error.absolute_path)[:16]
+            ],
+        })
+
+    return {
+        "errors": details,
+        "truncated": len(errors) > 5,
+        "detail_policy": "keywords_and_sanitized_paths_only",
+    }
+
+
 class LLMCallBudgetExceeded(RuntimeError):
     pass
 
@@ -167,6 +227,7 @@ class GridBoundedBenchmarkClient:
         rejection_reason = "provider_error"
         equal_grid_candidate_different_hash = None
         response_normalized = False
+        request_schema_diagnostics = None
         submitted_prompt_hash = memory_record_hash(constrained_prompt)
         try:
             response = self.client.generate(
@@ -205,6 +266,9 @@ class GridBoundedBenchmarkClient:
                 not validator.is_valid(candidate)
                 or not validator.is_valid(canonical)
             ):
+                request_schema_diagnostics = _request_schema_diagnostics(
+                    validator, candidate, canonical
+                )
                 raise ValueError("The proposal is outside the benchmark grid.")
 
             accepted_pipeline_hash = memory_record_hash(canonical)
@@ -219,6 +283,11 @@ class GridBoundedBenchmarkClient:
                 "status": "failed_or_rejected",
                 "error_type": type(exc).__name__,
                 "rejection_reason": rejection_reason,
+                **(
+                    {} if request_schema_diagnostics is None else {
+                        "request_schema_diagnostics": request_schema_diagnostics
+                    }
+                ),
                 "equal_grid_candidate_different_hash": (
                     equal_grid_candidate_different_hash
                 ),

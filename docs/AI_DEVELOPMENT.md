@@ -2227,3 +2227,31 @@ Regression coverage checks evidence preservation, prompt forwarding,
 full-set novelty exclusions, invalid controls, record and checkpoint
 consistency, and real-fit CSV final-input verification. These checks
 establish integration behavior, not an LLM performance advantage.
+
+## Request-schema rejection details
+
+GridBoundedBenchmarkClient adds request_schema_diagnostics when a
+provider response fails the request-specific schema after pipeline and
+grid-membership validation.
+
+The diagnostic records up to five top-level validation errors with
+constraint keywords and sanitized instance paths. A truncation flag
+indicates additional errors. It omits raw response values, schema values,
+validation messages, and unknown property names.
+
+A failed not/enum exclusion matching the proposal is classified as
+excluded_known_configuration. Other failures are classified as
+schema_constraint. This distinguishes a repeated known configuration
+from other request constraints without weakening novelty checks.
+
+Details describe the validator errors encountered; they are not a
+complete explanation of nested anyOf or oneOf branch failures.
+Earlier response hashes cannot reconstruct missing diagnostics.
+
+Acceptance rules, numeric canonicalization, preflight exhaustion checks,
+provider-call caps, and timeouts remain unchanged. Successful calls and
+provider failures do not receive request-schema diagnostics.
+
+Regression tests cover exclusions in both grid modes, equivalent numeric
+duplicates, parameter paths, sensitive-content omission, bounded output,
+and unchanged success and provider-failure behavior.

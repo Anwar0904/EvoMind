@@ -12,6 +12,12 @@ from backend.models.dataset_version import DatasetVersion
 from backend.models.experiment import Experiment
 from backend.schemas.experiment import ExperimentCreateRequest
 from backend.models.job import Job
+from backend.models.evaluation_protocol import (
+    EvaluationProtocol,
+)
+from backend.models.pipeline_version import (
+    PipelineVersion,
+)
 
 DEFAULT_RESOURCE_POLICY = ResourcePolicy()
 
@@ -32,6 +38,38 @@ def get_dataset_version_for_project(
             DatasetVersion.id == dataset_version_id,
             Dataset.project_id == project_id,
         )
+    )
+
+    return db.scalar(statement)
+
+
+def get_pipeline_version_for_project(
+    db: Session,
+    *,
+    pipeline_version_id: uuid.UUID,
+    dataset_version_id: uuid.UUID,
+    project_id: uuid.UUID,
+) -> PipelineVersion | None:
+    statement = select(PipelineVersion).where(
+        PipelineVersion.id == pipeline_version_id,
+        PipelineVersion.project_id == project_id,
+        PipelineVersion.dataset_version_id == dataset_version_id,
+    )
+
+    return db.scalar(statement)
+
+
+def get_evaluation_protocol_for_project(
+    db: Session,
+    *,
+    evaluation_protocol_id: uuid.UUID,
+    dataset_version_id: uuid.UUID,
+    project_id: uuid.UUID,
+) -> EvaluationProtocol | None:
+    statement = select(EvaluationProtocol).where(
+        EvaluationProtocol.id == evaluation_protocol_id,
+        EvaluationProtocol.project_id == project_id,
+        EvaluationProtocol.dataset_version_id == dataset_version_id,
     )
 
     return db.scalar(statement)
@@ -81,6 +119,25 @@ def create_experiment(
 
     if dataset_version is None:
         raise LookupError("Dataset version not found.")
+    pipeline_version = get_pipeline_version_for_project(
+        db,
+        pipeline_version_id=(request.pipeline_version_id),
+        dataset_version_id=(request.dataset_version_id),
+        project_id=project_id,
+    )
+
+    if pipeline_version is None:
+        raise LookupError("Pipeline version not found.")
+
+    evaluation_protocol = get_evaluation_protocol_for_project(
+        db,
+        evaluation_protocol_id=(request.evaluation_protocol_id),
+        dataset_version_id=(request.dataset_version_id),
+        project_id=project_id,
+    )
+
+    if evaluation_protocol is None:
+        raise LookupError("Evaluation protocol not found.")
 
     if request.retry_of_experiment_id is not None:
         retry_experiment = get_experiment_for_project(

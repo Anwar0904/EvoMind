@@ -73,16 +73,75 @@ def upload_dataset(project_id: str) -> str:
     return response.json()["latest_version"]["id"]
 
 
+def logistic_pipeline() -> dict:
+    return {
+        "schema_version": "1.0",
+        "task_type": "classification",
+        "preprocessing": {
+            "numeric": {
+                "imputer": "median",
+                "scaler": "standard",
+            },
+            "categorical": {
+                "imputer": "most_frequent",
+                "encoder": "one_hot",
+                "handle_unknown": "ignore",
+            },
+        },
+        "model": {
+            "name": "logistic_regression",
+            "hyperparameters": {
+                "C": 1.0,
+                "max_iter": 200,
+                "class_weight": None,
+            },
+        },
+    }
+
+
+def create_research_configuration(
+    project_id: str,
+    dataset_version_id: str,
+) -> tuple[str, str]:
+    response = client.post(
+        (f"/api/v1/projects/{project_id}" "/research-configurations"),
+        json={
+            "dataset_version_id": (dataset_version_id),
+            "task_type": "classification",
+            "target_column": "churn",
+            "numeric_columns": [
+                "age",
+                "income",
+            ],
+            "categorical_columns": [],
+            "pipeline_specification": (logistic_pipeline()),
+            "validation_fraction": 0.2,
+        },
+    )
+
+    assert response.status_code == 201
+
+    payload = response.json()
+
+    return (
+        payload["pipeline_version"]["id"],
+        payload["evaluation_protocol"]["id"],
+    )
+
+
+
 def create_experiment(
     project_id: str,
     dataset_version_id: str,
+    pipeline_version_id: str,
+    evaluation_protocol_id: str,
 ) -> None:
     response = client.post(
         f"/api/v1/projects/{project_id}/experiments",
         json={
             "dataset_version_id": dataset_version_id,
-            "pipeline_version_id": str(uuid.uuid4()),
-            "evaluation_protocol_id": str(uuid.uuid4()),
+            "pipeline_version_id": pipeline_version_id,
+            "evaluation_protocol_id": evaluation_protocol_id,
             "random_seed": 42,
             "resource_limits": {
                 "timeout_seconds": 120,
@@ -125,8 +184,7 @@ def test_two_workers_do_not_claim_same_job():
 
     project_id = create_project()
     dataset_version_id = upload_dataset(project_id)
-
-    create_experiment(
+    pipeline_version_id, evaluation_protocol_id = create_research_configuration(
         project_id,
         dataset_version_id,
     )
@@ -134,6 +192,15 @@ def test_two_workers_do_not_claim_same_job():
     create_experiment(
         project_id,
         dataset_version_id,
+        pipeline_version_id,
+        evaluation_protocol_id,
+    )
+
+    create_experiment(
+        project_id,
+        dataset_version_id,
+        pipeline_version_id,
+        evaluation_protocol_id,
     )
 
     with ThreadPoolExecutor(

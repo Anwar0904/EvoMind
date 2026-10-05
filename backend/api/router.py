@@ -5,7 +5,9 @@ from backend.api.routes.datasets import router as datasets_router
 from backend.api.routes.experiments import router as experiments_router
 from backend.api.routes.health import router as health_router
 from backend.api.routes.projects import router as project_router
-
+from backend.api.routes.research_configurations import (
+    router as research_configurations_router,
+)
 
 api_router = APIRouter()
 
@@ -28,4 +30,10 @@ api_router.include_router(
 api_router.include_router(
     experiments_router,
     tags=["Experiments"],
+)
+
+
+api_router.include_router(
+    research_configurations_router,
+    tags=["Research Configurations"],
 )

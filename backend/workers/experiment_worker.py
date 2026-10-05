@@ -10,9 +10,11 @@ from backend.models.job import Job
 from backend.services.jobs import (
     claim_next_job,
     mark_job_completed,
+    mark_job_failed,
     recover_stale_jobs,
     retry_or_fail_job,
 )
+from backend.workers.errors import TerminalJobError
 
 JobExecutor = Callable[[Session, Job], None]
 
@@ -39,6 +41,14 @@ def process_next_job(
 
         try:
             executor(db, job)
+
+        except TerminalJobError as exc:
+            mark_job_failed(
+                db,
+                job=job,
+                error_message=str(exc),
+            )
+            return True
 
         except Exception as exc:
             retry_or_fail_job(

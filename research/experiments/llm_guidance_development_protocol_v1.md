@@ -1,0 +1,180 @@
+# LLM guidance development study protocol v1
+
+## Status and scope
+
+Drafted before the planned matrix runs.
+Execution requires completion of the readiness checks below.
+
+This is a bounded development study on previously explored toy datasets.
+It is not a preregistered external study, a final-test evaluation, or
+evidence of general benefit across arbitrary datasets.
+
+Implementation baseline: 879a9a0.
+A documentation-only merge may change HEAD. Record the exact executed
+commit and verify that algorithm and prompt files remain unchanged.
+
+## Research question
+
+Under equal maximum candidate-fit budgets, does the frozen LLM-guided
+search improve selected development-validation macro F1 over mutation-only
+and random search, and what additional provider cost does it incur?
+
+Primary comparison: LLM-guided versus mutation-only.
+Secondary comparison: LLM-guided versus random.
+
+Direct LLM winners and winning LLM descendants are secondary descriptive
+outcomes. Recorded ancestry establishes construction history, not causal
+benefit by itself.
+
+## Frozen experimental matrix
+
+Datasets: iris, wine, breast_cancer.
+Joint search/validation seeds: 101, 103, 107, 109, 113.
+Strategies: random, mutation_only, llm_guided.
+
+Per strategy per case: at most 16 new candidate evaluations.
+Per guided case: at most two provider calls.
+Total: 15 cases, 45 strategy runs, 720 candidate evaluations maximum,
+and 30 provider calls maximum.
+
+New seeds extend coverage of algorithm and validation-split variation.
+They do not create independent datasets or erase prior exploration.
+Confirm from saved artifacts that these cases have not already been run.
+If they have, amend the seed list before inspecting their outcomes.
+
+## Fixed data and search controls
+
+Use the mixed classification search space with the shared reference
+pipelines and forest random_state=42.
+Record and verify the search-space fingerprint for every strategy.
+
+Use duplicate-policy unique_features and record removed-row counts.
+Reserve 20 percent of each prepared dataset with stratified outer split
+seed 42. All search and assessment use development rows only.
+Validation fraction is 0.2 with the joint seed.
+
+Current benchmark controls:
+- 30-second candidate evaluation timeout
+- 600-second search timeout per strategy run
+- population offspring_per_parent=2
+- survivor_count=2
+- max_generations=10
+
+Use after_measured_feedback scheduling and compact feedback, including
+compact_known_configurations_v1 from the frozen implementation.
+
+Keep convergence eligibility, full-set novelty exclusions, numeric
+canonicalization, cache behavior, and proposal-priority scheduling intact.
+Do not retain a failed or non-converged candidate merely to favor the LLM.
+
+Equal fit caps do not mean equal executed counts, compute, or wall time.
+Report actual resource use and early stopping for every arm.
+
+## Fixed provider controls
+
+Provider: Ollama.
+Model: qwen2.5:3b.
+Generation options:
+temperature=0, seed=17, num_predict=512, num_ctx=4096.
+Provider-call timeout: 300 seconds.
+
+The model generation seed remains fixed while joint search seeds vary.
+Record provider-reported model identity, runtime provenance, available
+model digest, generation settings, token usage, and call durations.
+
+Do not update the model or dependencies midway through the matrix.
+Missing identity or usage fields remain explicitly unavailable.
+Do not infer dollar cost from missing metadata.
+
+No automatic retries. Rejected, duplicate, malformed, failed, and timed-out
+provider calls count against the call budget.
+
+## Execution and accounting
+
+After readiness checks, run one dataset at a time with all five seeds.
+Each dataset command has caps of 240 fits and 10 provider calls.
+The whole planned matrix remains capped at 720 fits and 30 calls.
+
+Maintain a study ledger with intended cases, artifact paths, exact command,
+commit, start/end times, completion status, and consumed resources.
+Do not duplicate baseline runs to make favorable comparisons.
+Do not rerun unfavorable cases or add seeds after inspecting results.
+
+If execution crashes, preserve partial case artifacts and record the
+failure. Any recovery must count previous consumed resources and identify
+duplicate attempts; a fresh command's caps do not reset study-wide usage.
+Document amendments before dependent execution.
+
+Current strategy order is fixed: random, mutation-only, LLM-guided.
+This limits interpretation of wall-time comparisons because warm-up,
+caching, and machine load can affect timings.
+
+## Outcomes and analysis
+
+For each dataset, report all five paired score differences, their mean
+and sample standard deviation, and exact wins/ties/losses.
+
+Primary outcome: LLM-guided minus mutation-only development macro F1.
+Secondary outcome: LLM-guided minus random development macro F1.
+An absolute macro-F1 gain of 0.005 is a prespecified practical reference,
+not a statistical-significance threshold.
+
+Report actual fits, accepted proposals, duplicate/schema rejections,
+convergence failures, provider calls, available tokens, and call time.
+Report winner origin, winning LLM roots, and evaluated descendants using
+the attribution validator. Do not infer ancestry from model names alone.
+
+A missing champion is a missing score, not zero.
+Retain the case in failure accounting. For each paired score summary,
+show usable and excluded counts and reasons. Do not silently drop failures
+or replace them with favorable reruns.
+
+Seeds share data and are not independent population samples.
+With only three datasets and five seeds, emphasize descriptive results.
+Do not claim statistical significance from wins alone or pool all
+15 cases as independent evidence of generalization.
+Any later inferential analysis needs an explicit method and assumptions.
+
+Acceptance improvement is not equivalent to quality improvement.
+Report quality and provider overhead separately rather than hiding
+latency inside fit-budget comparisons.
+
+## Readiness checks before live execution
+
+1. Verify a clean checkout, frozen implementation, passing required checks,
+   data/grid fingerprints, and provider identity.
+2. Audit expected prompt and schema size for the larger budget.
+   num_ctx=4096 is not automatically sufficient: recent-entry limits do
+   not bound the full exclusion schema, and repeated calls can grow it.
+   Resolve context-capacity concerns before the matrix. Any setting change
+   requires a protocol amendment before viewing matrix results.
+3. Verify durable study accounting and recovery rules.
+   Existing per-command caps alone do not enforce cumulative rerun caps.
+4. Confirm no reserved-test information enters prompts or search.
+5. Confirm attribution and failure summaries support all planned cases.
+
+These checks do not authorize an untracked large run. No model calls are
+performed by creating this document.
+
+## Final evaluation and extension
+
+The current toy benchmark reserves test rows but does not evaluate them.
+CSV final evaluation accepts its own verified saved-search reports;
+do not pass toy benchmark summaries to it as if they were CSV reports.
+
+Before final-test evaluation, add and verify the appropriate integration,
+freeze selection rules, and account separately for final training fits.
+Never use final-test outcomes to select prompts, settings, or variants.
+
+Additional real datasets and live models require a separately frozen
+extension with identities, budgets, and data-suitability checks.
+This study alone supports conclusions about Qwen2.5:3b and the specified
+search space and development datasets, not all LLMs or ML tasks.
+
+## Reporting commitment
+
+Preserve all earlier pilot findings, including direct wins, ties,
+duplicate rejections, non-convergence, and prompt overhead.
+Keep exploratory pilots separate from this matrix.
+A mixed or negative result is a valid outcome. Do not change the protocol
+simply to obtain an LLM win.

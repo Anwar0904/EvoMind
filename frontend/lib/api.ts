@@ -46,3 +46,39 @@ export type Dataset = {
 export type DatasetDetail = Dataset & {
   versions: DatasetVersion[];
 };
+
+export type DatasetColumnProfile = {
+  name: string;
+  dtype: string;
+  observed_count: number;
+  unique_observed_count: number;
+};
+
+export type MissingValueProfile = {
+  count: number;
+  percentage: number;
+};
+
+export type DatasetSchemaProfile = {
+  numeric_columns: string[];
+  categorical_columns: string[];
+  boolean_columns: string[];
+  datetime_columns: string[];
+  unsupported_columns: string[];
+};
+
+export type DatasetQualityProfile = {
+  missing_values: Record<string, MissingValueProfile>;
+  duplicate_rows: number;
+  constant_columns: string[];
+  all_missing_columns: string[];
+};
+
+export type DatasetAnalysis = {
+  schema_version: string;
+  row_count: number;
+  column_count: number;
+  schema: DatasetSchemaProfile;
+  quality: DatasetQualityProfile;
+  columns: DatasetColumnProfile[];
+};

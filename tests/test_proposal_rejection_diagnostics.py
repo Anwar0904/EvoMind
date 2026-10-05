@@ -78,16 +78,33 @@ class ProposalRejectionDiagnosticsTests(unittest.TestCase):
                     record["equal_grid_candidate_different_hash"], False
                 )
 
-    def test_equal_numeric_value_with_different_hash_remains_rejected(self):
+    def test_equal_numeric_value_is_normalized_to_declared_grid_member(self):
         candidate = deepcopy(self.reference)
         candidate["model"]["hyperparameters"]["C"] = 1
         self.assertEqual(candidate, self.reference)
         self.assertNotEqual(
             memory_record_hash(candidate), memory_record_hash(self.reference)
         )
-        record = self.rejected(json.dumps(candidate), "outside_grid")
-        self.assertIs(
-            record["equal_grid_candidate_different_hash"], True
+        original_response = json.dumps(candidate)
+        self.provider.generate.return_value = original_response
+        client = self.client()
+        returned = client.generate("Propose", schema=self.schema)
+        canonical = json.loads(returned)
+        self.assertIs(type(canonical["model"]["hyperparameters"]["C"]), float)
+        self.assertEqual(
+            memory_record_hash(canonical), memory_record_hash(self.reference)
+        )
+        record = client.calls[0]
+        self.assertEqual(record["status"], "valid_grid_proposal")
+        self.assertIs(record["response_normalized"], True)
+        self.assertEqual(
+            record["response_sha256"], memory_record_hash(original_response)
+        )
+        self.assertEqual(
+            record["returned_response_sha256"], memory_record_hash(returned)
+        )
+        self.assertEqual(
+            record["accepted_pipeline_sha256"], memory_record_hash(canonical)
         )
 
     def test_excluded_grid_member_is_a_request_schema_violation(self):

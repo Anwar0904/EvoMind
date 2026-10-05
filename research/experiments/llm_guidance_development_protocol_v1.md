@@ -75,7 +75,7 @@ Report actual resource use and early stopping for every arm.
 Provider: Ollama.
 Model: qwen2.5:3b.
 Generation options:
-temperature=0, seed=17, num_predict=512, num_ctx=4096.
+temperature=0, seed=17, num_predict=512, num_ctx=8192.
 Provider-call timeout: 300 seconds.
 
 The model generation seed remains fixed while joint search seeds vary.
@@ -144,8 +144,9 @@ latency inside fit-budget comparisons.
 1. Verify a clean checkout, frozen implementation, passing required checks,
    data/grid fingerprints, and provider identity.
 2. Audit expected prompt and schema size for the larger budget.
-   num_ctx=4096 is not automatically sufficient: recent-entry limits do
-   not bound the full exclusion schema, and repeated calls can grow it.
+   Use the amended num_ctx=8192 setting. Recent-entry limits do not
+   bound the full exclusion schema. The synthetic audit below is not
+   an upper bound for every possible search history.
    Resolve context-capacity concerns before the matrix. Any setting change
    requires a protocol amendment before viewing matrix results.
 3. Verify durable study accounting and recovery rules.
@@ -178,3 +179,59 @@ duplicate rejections, non-convergence, and prompt overhead.
 Keep exploratory pilots separate from this matrix.
 A mixed or negative result is a valid outcome. Do not change the protocol
 simply to obtain an LLM win.
+
+## Context amendment v1 — 2026-10-05
+
+Before executing the new-seed matrix, change num_ctx from 4096 to 8192.
+All other matrix controls and the 720-fit / 30-generation-call caps remain
+unchanged. No matrix outcomes were used to choose this amendment.
+
+A synthetic audit intercepted requests through the existing proposal,
+novelty, benchmark, and Ollama request builders. No generation or fits
+occurred. Scenarios used alternating declared model families, up to
+16 synthetic converged measurements with macro F1=0.5, and the following
+known-configuration counts. These are size fixtures, not research scores.
+
+| Known configurations | Prompt text tokens | Locally rendered input tokens | Headroom at 8192 after 512 output tokens |
+| ---: | ---: | ---: | ---: |
+| 0 | 843 | 872 | 6808 |
+| 8 | 3154 | 3183 | 4497 |
+| 16 | 3869 | 3898 | 3782 |
+| 32 | 4110 | 4139 | 3541 |
+
+The 32-configuration prompt alone exceeded 4096 tokens. The
+16-configuration rendered input plus the planned output allowance
+also exceeded that capacity.
+
+Audit tooling used tokenizers 0.23.2 and the official
+Qwen/Qwen2.5-3B-Instruct tokenizer at revision
+3ca5f5bff0f44b2b436a9aba99b900ab157c9a27.
+Tokenizer SHA256:
+c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539.
+All 151665 tokenizer vocabulary entries and 151387 merge rules matched
+the local model metadata. The local runtime was Ollama 0.34.3 with
+qwen2.5:3b, Q4_K_M quantization, and a reported model context length
+of 32768. The audit machine had 16 GiB RAM; this is provenance, not a
+portable hardware requirement or a speed guarantee.
+
+Rendered counts manually reproduced the observed generate template,
+including its system text. They do not independently verify server
+tokenization, absence of truncation, schema handling, or all possible
+search histories. Schema byte counts were measured separately and
+were not treated as prompt tokens.
+
+Before the matrix, permit at most one separately recorded synthetic
+runtime readiness generation: num_ctx=8192, num_predict=1, timeout=300
+seconds, with no automatic retry and no model fits. Preserve its request
+identity, runtime metadata, usage, duration, and outcome. It is outside
+the matrix's 30-call cap and must be reported separately; the combined
+authorized ceiling is therefore 31 generation calls. A failed or
+inconclusive check blocks execution pending a documented resolution.
+
+The one-token readiness response is not a pipeline proposal or a model
+quality result. It does not establish runtime performance for full
+512-token proposals. Durable matrix accounting remains a separate
+readiness requirement.
+
+Tokenizer tooling remains optional and outside the search runtime.
+OpenAI and Anthropic need their own provider-specific audits when studied.

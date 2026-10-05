@@ -87,3 +87,47 @@ quality and cost comparisons. Final evaluation must use frozen winners
 and protected test data without tuning on test results.
 
 The saved benchmark was checked unchanged during read-only inspection.
+
+## Diagnostic repeat: known-configuration rejection
+
+A diagnostic repeat on commit 6f87930 used the same dataset, seeds,
+search controls, model, and generation options as this pilot.
+
+Source benchmark:
+artifacts/evaluations/multidataset_llm_ablations/b0520cf8-0a85-4e96-a26a-715bc37aee4a/summary.json
+
+All three strategy scores matched the original compact-feedback pilot.
+Actual totals were 48 search fits and two provider calls.
+
+Seed 17 returned a valid grid proposal without numeric normalization.
+Its call used 2312 prompt tokens and 164 output tokens, taking
+107.27234404813498 seconds.
+
+Seed 23 failed the request schema with:
+- category: excluded_known_configuration
+- keyword: not
+- instance_path: root
+- truncated: false
+
+This confirms that the seed-23 response in this diagnostic repeat matched
+an excluded known configuration. The novelty check correctly rejected
+it rather than spending another fit on the same configuration.
+The call used 2414 prompt tokens and 137 output tokens, taking
+95.91742355492897 seconds.
+
+Total recorded provider time was approximately 203.19 seconds.
+Token counts matched the previous compact-feedback pilot. Timing varied
+between runs and does not establish a reliable latency improvement.
+
+The earlier rejection remains unclassified: its stored hash cannot
+reconstruct the response. This repeat does not prove that the earlier
+response violated the same constraint.
+
+This is a diagnostic repeat of existing seeds, not additional independent
+evidence of effectiveness. The saved benchmark was checked unchanged
+during inspection.
+
+Next investigation: communicate novelty restrictions more clearly while
+preserving full-set exclusions, fixed call caps, and accounting for every
+rejected provider call. No automatic retry or acceptance relaxation was
+introduced.

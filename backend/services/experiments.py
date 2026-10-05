@@ -11,6 +11,7 @@ from backend.models.dataset import Dataset
 from backend.models.dataset_version import DatasetVersion
 from backend.models.experiment import Experiment
 from backend.schemas.experiment import ExperimentCreateRequest
+from backend.models.job import Job
 
 DEFAULT_RESOURCE_POLICY = ResourcePolicy()
 
@@ -149,7 +150,21 @@ def create_experiment(
         status="queued",
     )
 
-    db.add(experiment)
+    job = Job(
+        experiment_id=experiment_id,
+        job_type="run_experiment",
+        status="queued",
+        attempt_count=0,
+        max_attempts=3,
+    )
+
+    db.add_all(
+        [
+            experiment,
+            job,
+        ]
+    )
+
     db.commit()
     db.refresh(experiment)
 

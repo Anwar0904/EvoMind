@@ -1014,9 +1014,9 @@ Long-running experiments must not block normal API requests.
 
 # 25. Job and Worker Architecture
 
-Long ML operations will execute outside normal request handling.
+Long-running experiment work is handled outside normal HTTP request processing through a persistent PostgreSQL-backed job system.
 
-Conceptually:
+Current implemented flow:
 
 ```text
 POST /experiments
@@ -1027,24 +1027,106 @@ Create Job
        ↓
 queued
        ↓
-Worker Claims Job
+Worker Atomically Claims Job
        ↓
-running
+processing
        ↓
-Research Engine
+Experiment marked running
+       ↓
+Injected Execution Boundary
        ↓
 completed
 ```
 
-Failure path:
+Experiment creation and Job creation occur in the same database transaction.
+
+Each experiment currently has one execution Job. Retry attempts reuse the same Job record and increment `attempt_count`.
+
+Jobs contain execution lifecycle information including:
+
+- experiment ID
+- job type
+- status
+- attempt count
+- maximum attempts
+- availability time
+- worker ID
+- lock timestamp
+- last error
+- created time
+- updated time
+- finished time
+
+Queued jobs are claimed using PostgreSQL row locking:
 
 ```text
-running
-   ↓
-failed
+SELECT ... FOR UPDATE SKIP LOCKED
 ```
 
-The exact worker implementation belongs to the dedicated job milestone.
+This prevents multiple workers from claiming the same queued Job concurrently.
+
+The worker lifecycle is:
+
+```text
+queued
+   ↓
+processing
+   ↓
+completed
+```
+
+Temporary execution failures use bounded retries:
+
+```text
+processing
+   ↓
+failure
+   ↓
+attempts remaining?
+   ├── yes → queued
+   └── no  → failed
+```
+
+Worker crashes are handled through stale-job recovery.
+
+A processing Job whose lock becomes stale is either:
+
+- returned to the queue when retry attempts remain, or
+- marked failed when the maximum attempt count has been reached.
+
+Job and Experiment states are synchronized.
+
+For example:
+
+```text
+Job queued       → Experiment queued
+Job processing   → Experiment running
+Job completed    → Experiment completed
+Job failed       → Experiment failed
+```
+
+The platform worker is intentionally separate from the research-engine process worker.
+
+The platform worker is responsible for:
+
+- persistent scheduling
+- atomic claiming
+- retries
+- stale-worker recovery
+- lifecycle persistence
+
+The research worker is responsible for bounded machine-learning execution.
+
+The platform worker currently accepts an injected execution function. Full execution through the research experiment runner is not yet enabled because the Web/System layer does not yet persistently resolve all execution inputs required by the research contract, including:
+
+- pipeline version configuration
+- evaluation protocol configuration
+- dataset target-column configuration
+- numeric and categorical feature selections
+
+The worker must not fabricate these unresolved inputs.
+
+Once those versioned configurations are persistently available, a platform experiment resolver can connect the worker to the existing research experiment runner.
 
 ---
 
@@ -1068,7 +1150,7 @@ LLM-Guided Proposals
 Validation
        ↓
 Next Generation
-```
+````
 
 The LLM does not replace the evolutionary algorithm.
 
@@ -1476,10 +1558,37 @@ PostgreSQL Experiment
 
 This reconstruction is validated against the shared contract before execution.
 
-Execution is intentionally deferred to the job/worker layer so that long-running ML workloads do not block HTTP requests.
+Experiment creation also creates one persistent execution Job in the same database transaction.
 
-Current experiment states begin at:
+Current platform flow:
 
-queued
+```text
+Experiment Submission
+→ PostgreSQL Experiment
+→ PostgreSQL Job
+→ queued
+→ atomic worker claim
+→ Job processing
+→ Experiment running
+→ executor boundary
+→ completed / retry / failed
+```
 
-Future execution states are handled by the worker system.
+Jobs are claimed using PostgreSQL `FOR UPDATE SKIP LOCKED`, preventing concurrent workers from claiming the same queued Job.
+
+The Job system currently supports:
+
+- bounded retries
+- maximum-attempt enforcement
+- stale-worker recovery
+- worker ownership
+- lock timestamps
+- retry scheduling
+- error persistence
+- synchronized Job and Experiment states
+
+The platform worker does not yet invoke the research experiment runner directly.
+
+That integration remains intentionally blocked until the Web/System layer can persistently resolve the complete execution configuration required by the research contract, including pipeline configuration, evaluation protocol configuration, and dataset ML configuration.
+
+No fake pipeline, evaluation, target-column, or feature-selection values are generated to bypass this boundary.

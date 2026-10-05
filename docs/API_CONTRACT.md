@@ -1015,3 +1015,90 @@ The referenced dataset version must belong to that project.
   "retry_of_experiment_id": null
 }
 ```
+
+### Success
+
+```text
+201 Created
+```
+
+A successful request persists both:
+
+```text
+Experiment
++
+Execution Job
+```
+
+in the same database transaction.
+
+The Experiment initially has:
+
+```text
+status = queued
+```
+
+and its associated Job initially has:
+
+```text
+status = queued
+job_type = run_experiment
+attempt_count = 0
+max_attempts = 3
+```
+
+The API request does not execute machine-learning work synchronously.
+
+Long-running work is delegated to the background Job/Worker system.
+
+### Execution Lifecycle
+
+The persisted lifecycle is:
+
+```text
+Experiment queued
+      +
+Job queued
+      ↓
+Worker claims Job
+      ↓
+Experiment running
+Job processing
+      ↓
+completed
+```
+
+Failure handling supports bounded retries.
+
+If an execution attempt fails and attempts remain:
+
+```text
+Job processing
+→ Job queued
+→ Experiment queued
+```
+
+If the maximum number of attempts is reached:
+
+```text
+Job failed
+→ Experiment failed
+```
+
+Stale processing Jobs may also be recovered when a worker becomes unavailable.
+
+### Current Execution Boundary
+
+The platform Job/Worker infrastructure is implemented.
+
+Direct execution through the research experiment runner is not yet enabled because the Web/System layer does not yet persistently resolve all research execution inputs referenced by:
+
+```text
+pipeline_version_id
+evaluation_protocol_id
+dataset_version_id
+```
+
+In particular, the platform still requires persistent configuration for the pipeline, evaluation protocol, target column, and feature typing before those identifiers can be safely resolved into executable ML inputs.
+
+The API and worker must not fabricate unresolved research configuration.

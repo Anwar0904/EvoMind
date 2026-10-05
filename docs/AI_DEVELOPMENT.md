@@ -2146,8 +2146,9 @@ remain available.
 For outside_grid rejections, equal_grid_candidate_different_hash records
 whether the decoded candidate compares equal to a declared candidate
 despite having a different content hash. Tests reproduce this with
-C=1 versus C=1.0. Acceptance remains based on existing hashes; numeric
-canonicalization is not implemented by this change.
+C=1 versus C=1.0. Proposal numeric canonicalization now maps equivalent numeric
+representations to an existing declared grid member before returning
+the proposal. Saved grid identities and historical records are unchanged.
 
 The general proposal prompt now defers model-family choices to the
 response schema and benchmark controls. It no longer conflicts with
@@ -2157,3 +2158,34 @@ instructions use a real newline.
 Prompt wording changed. Future experiments must retain code provenance
 and submitted-prompt hashes and be distinguished from earlier pilots.
 No performance improvement is established by these changes.
+
+## Proposal numeric canonicalization
+
+GridBoundedBenchmarkClient and ClassificationSpaceClient return the
+declared grid representation for schema-valid, numerically equivalent
+proposals. For example, C=1 maps to a declared C=1.0, and integral
+forest parameters such as n_estimators=100.0 map to declared integers.
+
+Matching requires equality with an existing complete grid configuration.
+No rounding, string-to-number coercion, or off-grid repair is performed.
+Invalid booleans, non-finite numbers, fractional integer parameters,
+changed fixed controls, and off-grid values remain rejected.
+
+Both the original candidate and canonical candidate must satisfy the
+request schema. GridBoundedBenchmarkClient now enforces this check in
+both logistic-only and mixed modes, including novelty exclusions.
+
+Successful benchmark call records include:
+- response_normalized: whether the response representation changed.
+- response_sha256: the original wrapped-provider response hash.
+- returned_response_sha256: the response returned to the caller.
+- accepted_pipeline_sha256: the accepted canonical pipeline hash.
+
+An already canonical response is returned unchanged, including its
+formatting. Normalized responses contain an independent copy of the
+declared grid member.
+
+Existing pipeline IDs, saved search-space hashes, checkpoints, and
+historical pilot results are not rewritten. This fixes a reproducible
+numeric-format rejection case; it does not establish the cause of an
+older rejected proposal or demonstrate better search performance.

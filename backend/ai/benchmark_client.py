@@ -166,6 +166,7 @@ class GridBoundedBenchmarkClient:
         response_hash = None
         rejection_reason = "provider_error"
         equal_grid_candidate_different_hash = None
+        response_normalized = False
         submitted_prompt_hash = memory_record_hash(constrained_prompt)
         try:
             response = self.client.generate(
@@ -185,20 +186,32 @@ class GridBoundedBenchmarkClient:
 
             rejection_reason = "grid_identity_error"
             candidate_hash = memory_record_hash(candidate)
+            canonical = candidate
             if candidate_hash not in self.allowed_hashes:
+                from backend.evolution.search_space import canonical_grid_candidate
+
                 rejection_reason = "outside_grid"
                 equal_grid_candidate_different_hash = any(
                     candidate == allowed
                     for allowed in self.allowed_candidates
                 )
-                raise ValueError("The proposal is outside the benchmark grid.")
+                canonical = canonical_grid_candidate(
+                    candidate, self.allowed_candidates
+                )
+                response_normalized = True
 
             rejection_reason = "request_schema_violation"
             if (
-                self.search_space is not None
-                and not validator.is_valid(candidate)
+                not validator.is_valid(candidate)
+                or not validator.is_valid(canonical)
             ):
                 raise ValueError("The proposal is outside the benchmark grid.")
+
+            accepted_pipeline_hash = memory_record_hash(canonical)
+            returned_response = (
+                json.dumps(canonical, sort_keys=True, allow_nan=False)
+                if response_normalized else response
+            )
         except Exception as exc:
             self.calls.append({
                 "provider_response_metadata": self._provider_response_metadata(),
@@ -221,13 +234,16 @@ class GridBoundedBenchmarkClient:
             "provider_response_metadata": self._provider_response_metadata(),
             "model_called": True,
             "status": "valid_grid_proposal",
+            "response_normalized": response_normalized,
+            "accepted_pipeline_sha256": accepted_pipeline_hash,
+            "returned_response_sha256": memory_record_hash(returned_response),
             "submitted_prompt_sha256": submitted_prompt_hash,
             "prompt_sha256": prompt_hash,
             "response_sha256": response_hash,
             "duration_seconds": perf_counter() - started,
             "timeout_seconds": timeout,
         })
-        return response
+        return returned_response
 
 
     def _provider_response_metadata(self):

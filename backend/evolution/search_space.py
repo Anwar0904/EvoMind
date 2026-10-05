@@ -191,6 +191,18 @@ def constrain_classification_schema(schema: dict, space: dict) -> dict:
     return bounded
 
 
+def canonical_grid_candidate(candidate: dict, allowed_candidates: list[dict]) -> dict:
+    """Return an independent declared grid member with equivalent JSON values."""
+    if validate_pipeline(candidate):
+        raise ValueError("The proposal is outside the benchmark grid.")
+    for allowed in allowed_candidates:
+        if candidate == allowed:
+            if validate_pipeline(allowed):
+                raise ValueError("Invalid canonical grid member.")
+            return deepcopy(allowed)
+    raise ValueError("The proposal is outside the benchmark grid.")
+
+
 class ClassificationSpaceClient:
     """Apply shared-grid bounds to proposals from any compatible client."""
 
@@ -216,9 +228,15 @@ class ClassificationSpaceClient:
         if not isinstance(response, str):
             raise ValueError("The model response must be a JSON string.")
         candidate = json.loads(response)
-        if not Draft202012Validator(bounded).is_valid(candidate):
+        validator = Draft202012Validator(bounded)
+        if validate_pipeline(candidate) or not validator.is_valid(candidate):
             raise ValueError("Proposal violates shared search-space constraints.")
-        return response
+        canonical = canonical_grid_candidate(candidate, self.space["candidates"])
+        if not validator.is_valid(canonical):
+            raise ValueError("Proposal violates shared search-space constraints.")
+        if memory_record_hash(candidate) == memory_record_hash(canonical):
+            return response
+        return json.dumps(canonical, sort_keys=True, allow_nan=False)
 
 
 def validate_classification_space_description(description: dict) -> dict:

@@ -15,7 +15,7 @@ The API is responsible for product-facing operations such as:
 - asynchronous experiment and evolution workflows
 - read-only agent and research-study observability
 - verified model registration and retirement
-- future reporting workflows
+- read-only project reporting and JSON export
 
 The API must not expose undocumented research-engine internals.
 
@@ -944,6 +944,8 @@ Research configuration, experiment, and evolution APIs are implemented under own
 /api/v1/projects/{project_id}/experiments
 /api/v1/projects/{project_id}/evolution-runs
 /api/v1/projects/{project_id}/model-registry
+/api/v1/projects/{project_id}/report
+/api/v1/projects/{project_id}/report/export
 ```
 
 The following API groups remain future Web/System integrations:
@@ -951,7 +953,6 @@ The following API groups remain future Web/System integrations:
 ```text
 /api/v1/jobs
 /api/v1/agents
-/api/v1/reports
 ```
 
 The persistent job system is implemented internally; there is no standalone public Job API. Experiment result envelopes and evolution progress expose associated job status and errors. Evolution jobs are internal; there is no standalone public EvolutionJob API.
@@ -1840,3 +1841,130 @@ All four operations return this same entry shape (list returns an array):
 
 No artifact paths or model binaries are exposed. Registration does not establish
 deployment, production approval, causal LLM benefit, or scientific generalization.
+
+# Project Reporting
+
+Project reporting endpoints are authenticated and project-scoped.
+
+Resources belonging to another user return:
+
+```text
+404 Not Found
+```
+
+rather than revealing that the project exists.
+
+## Get Project Report
+
+```http
+GET /api/v1/projects/{project_id}/report
+```
+
+Returns the current read-only project reporting projection.
+
+### Authentication
+
+Required.
+
+### Response
+
+```json
+{
+  "schema_version": "1.0",
+  "project_id": "uuid",
+  "project_name": "Example Project",
+  "project_status": "active",
+  "generated_at": "ISO-8601 timestamp",
+  "datasets": {
+    "dataset_count": 1,
+    "dataset_version_count": 2
+  },
+  "experiments": {
+    "total": 5,
+    "queued": 0,
+    "running": 1,
+    "completed": 3,
+    "failed": 1
+  },
+  "evolution": {
+    "total": 2,
+    "queued": 0,
+    "running": 0,
+    "completed": 2,
+    "failed": 0,
+    "best_validation_f1_macro": 0.91,
+    "best_pipeline_id": "pipeline-id",
+    "best_evolution_run_id": "uuid"
+  },
+  "models": {
+    "total": 1,
+    "registered": 1,
+    "retired": 0,
+    "latest_model_id": "uuid",
+    "latest_registered_model_id": "uuid"
+  },
+  "recent_experiments": [],
+  "recent_evolution_runs": [],
+  "recent_models": [],
+  "limitations": [
+    "Best evolution metrics are development/validation evidence, not final held-out performance."
+  ]
+}
+```
+
+The response preserves validation metrics and final-test metrics as separate evidence.
+
+### Status Codes
+
+```text
+200  Report returned
+401  Authentication required
+404  Project not found or not owned by current user
+```
+
+The endpoint performs no project-state mutation.
+
+---
+
+## Export Project Report
+
+```http
+GET /api/v1/projects/{project_id}/report/export
+```
+
+Downloads the same project reporting projection as JSON.
+
+### Authentication
+
+Required.
+
+### Response Headers
+
+```text
+Content-Type: application/json
+Content-Disposition: attachment; filename="evomind-project-<project-id>-report.json"
+Cache-Control: no-store
+```
+
+### Status Codes
+
+```text
+200  JSON report returned
+401  Authentication required
+404  Project not found or not owned by current user
+```
+
+The export reuses the same ProjectReport builder as the normal report endpoint.
+
+It does not create a second reporting representation or persisted report record.
+
+The export must not include:
+
+- filesystem paths
+- credentials
+- access tokens
+- serialized model artifacts
+- hidden reasoning
+- research-study reports
+
+`generated_at` is created when each report projection is built and may therefore differ between separate `/report` and `/report/export` requests.

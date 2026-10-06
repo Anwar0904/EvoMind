@@ -366,7 +366,8 @@ backend/api/
     ├── research_configurations.py
     ├── experiments.py
     ├── evolution.py
-    └── model_registry.py
+    ├── model_registry.py
+    └── reporting.py
 ```
 
 The API layer should remain thin.
@@ -450,7 +451,7 @@ User
   └── Projects
 ```
 
-A project contains datasets, research configurations, experiments, evolution runs, and registered model metadata. Reporting remains a future Web/System integration.
+A project contains datasets, research configurations, experiments, evolution runs, and registered model metadata. Project reporting now summarizes this persisted state through the dashboard and JSON export.
 
 ---
 
@@ -2078,11 +2079,11 @@ GitHub Actions CI
 - authenticated observability APIs
 - Agent Activity and Research Study interfaces
 - verified model registry persistence, service, authenticated API, and UI (Day 13)
+- read-only project reporting, authenticated report/export APIs, and project dashboard (Day 14)
 
 ## Next
 
 - final evaluation through the product workflow
-- reporting
 - deployment hardening
 
 These are future Web/System integrations; research-engine capabilities may already
@@ -2298,3 +2299,143 @@ provenance. The evolution detail panel matches the project registry list by
 `evolution_run_id` and reports Not registered, Registered, or Retired. Missing
 registry entries do not assert readiness; a registration request may legitimately
 return `409` for a validation-only run.
+
+# Project Reporting Architecture
+
+EvoMind now includes a project-level operational reporting layer for the Web/System platform.
+
+The reporting flow is:
+
+```text
+Project State
+    ↓
+Read-only ProjectReport Projection
+    ↓
+Authenticated Reporting API
+    ↓
+Project Dashboard
+    ↓
+JSON Export
+```
+
+The reporting projection aggregates existing persisted Web/System data from:
+
+- datasets and dataset versions
+- experiments
+- evolution runs
+- registered models
+
+It does not create a separate reports table and does not duplicate operational state.
+
+## Reporting Boundary
+
+Project reporting is separate from the LLM-guidance research-study reporting system.
+
+```text
+Project Operational Reporting
+        ≠
+Research Study Reporting
+```
+
+The project report summarizes the current product state for one authenticated project.
+
+Research-study reporting remains a separate provenance domain and is not merged into ordinary project reports.
+
+## Metric Semantics
+
+The reporting layer preserves the distinction between search evidence and final-evaluation evidence.
+
+```text
+Best Validation F1
+        ≠
+Final-Test F1
+```
+
+Evolution summaries expose development/validation evidence using explicit naming such as:
+
+```text
+best_validation_f1_macro
+```
+
+Registered-model records expose validation metrics and final-test metrics separately.
+
+The dashboard and export must not combine these values into a single generic model score.
+
+## Recent Activity
+
+The project report exposes bounded recent activity for:
+
+- experiments
+- evolution runs
+- registered models
+
+Recent collections are limited to five records and ordered from newest to oldest.
+
+The bounded lists are intended for dashboard visibility, not full historical replacement.
+
+## Report Generation
+
+Project reports are generated from current persisted state and are read-only.
+
+The reporting service:
+
+- performs no training
+- runs no experiments
+- starts no evolution jobs
+- creates no model artifacts
+- modifies no project state
+- performs no model deserialization
+
+The report includes limitations explaining the interpretation boundaries of displayed metrics.
+
+## Project Dashboard
+
+The project page now acts as the main project dashboard.
+
+It displays:
+
+- dataset and dataset-version counts
+- experiment status totals
+- evolution status totals
+- best recorded validation result
+- model-registry totals
+- latest registry evidence
+- recent experiments
+- recent evolution runs
+- recent models
+- reporting limitations
+
+Existing project-management controls remain available below the dashboard.
+
+All dashboard values originate from the project report API.
+
+The frontend must not invent additional metrics or research conclusions.
+
+## Report Export
+
+Project reports can be exported as JSON.
+
+The JSON export reuses the same ProjectReport projection used by the dashboard.
+
+The export therefore preserves:
+
+- project identity
+- dataset summaries
+- experiment summaries
+- evolution summaries
+- validation evidence
+- registered-model final-test evidence
+- recent activity
+- reporting limitations
+
+The export does not expose:
+
+- filesystem paths
+- model binaries
+- credentials
+- access tokens
+- hidden model reasoning
+- research-study reports
+- worker internals
+
+JSON was selected as the initial export format because it preserves exact structured values and provenance without introducing a second reporting representation.

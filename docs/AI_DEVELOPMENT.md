@@ -8,7 +8,9 @@ progress and best-validation-pipeline UI. The research engine remains independen
 executable. Day 12 adds read-only agent and research observability. Day 13 adds
 verified model registry persistence, service, API, and UI. Product LLM-guided
 search, inline final evaluation, and deployment remain outside these milestones.
-The next Web/System stage is Day 14 — Reporting + Main Dashboard.
+Day 14 now adds read-only project reporting, the operational dashboard, and JSON
+export. Day 14E closure verification has passed; the implementation and
+documentation form the Day 14 checkpoint.
 
 The earlier foundation snapshot and research milestones below retain their
 historical context; their test counts are not current full-suite totals.
@@ -2597,3 +2599,114 @@ retirement used isolated verified research artifacts through the real registry
 API; only the compact fixture's evolution-result display used a controlled
 response, because it lacks Web generation-summary fields. These fixtures do not
 establish a new product final-evaluation execution path or a performance claim.
+
+# Day 14 Web/System Project Reporting
+
+The Web/System layer now provides project-level operational reporting and a main project dashboard.
+
+The implementation is intentionally separate from research-study reporting.
+
+```text
+Operational Project State
+        ↓
+ProjectReport Projection
+        ↓
+Authenticated REST API
+        ↓
+Dashboard / JSON Export
+```
+
+## Reporting Sources
+
+The projection reads persisted Web/System state from:
+
+- datasets
+- dataset versions
+- experiments
+- evolution runs
+- registered models
+
+It does not introduce a new reports table.
+
+## Research Integrity
+
+The reporting layer preserves the distinction between:
+
+```text
+development/validation evidence
+        and
+final held-out evaluation evidence
+```
+
+Evolution summaries therefore expose the best recorded validation F1 explicitly as validation evidence.
+
+Registered models continue to expose:
+
+- validation metrics
+- final-test metrics
+
+as separate fields.
+
+The reporting layer must not reinterpret one as the other.
+
+## Research Study Separation
+
+The existing LLM-guidance study reporting workflow remains a separate provenance domain.
+
+Project reports do not include:
+
+- study comparison summaries
+- provider-study telemetry
+- LLM-guided win/loss statistics
+- study attribution results
+
+This prevents ordinary product reporting from being confused with controlled research evaluation.
+
+## Dashboard
+
+The project page now serves as the operational dashboard and presents:
+
+- project status
+- dataset counts
+- experiment status counts
+- evolution status counts
+- best validation result
+- model-registry status
+- recent persisted activity
+- interpretation limitations
+
+The frontend uses actual backend report data and does not fabricate missing state.
+
+## Export
+
+The project report can be exported as JSON.
+
+The export uses the same ProjectReport builder as the dashboard API and therefore preserves the same metric semantics and limitations.
+
+JSON export does not include model binaries, filesystem paths, secrets, hidden reasoning, or research-study records.
+
+## Important Limitations
+
+The dashboard and exported project report are operational summaries.
+
+They do not establish scientific generalization, model deployment readiness, or causal benefit from LLM guidance.
+
+One final held-out evaluation remains recorded evidence for that model, not proof of broader generalization.
+
+
+## Day 14E Closure Verification
+
+Closure verification passed: 299 Web/System tests; 39 model-storage, model-link,
+final-model, final-record, final-evaluation, and CSV final-evaluation tests plus
+28 subtests; backend/script compilation; frontend lint and webpack production
+build; Alembic current/head/schema checks; and diff checks. The sole migration
+head and current revision remain `106de7888c18`; Day 14 adds no migration.
+
+Final browser sanity used an existing completed project to verify the dashboard,
+matching JSON download, interpretation limitations, retained settings, mobile
+layout, and navigation to the real source evolution run. Earlier slice checks
+covered isolated empty/populated projects, distinct validation/final-test metrics,
+retired history, bounded newest-first lists, export ownership/authentication, and
+usable settings during a controlled report failure. Isolated fixture records were
+removed after verification. These checks verify product behavior, not scientific
+generalization, deployment readiness, or causal LLM benefit.

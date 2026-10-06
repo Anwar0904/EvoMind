@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.core.security import hash_password, verify_password
+from backend.core.security import DUMMY_PASSWORD_HASH, hash_password, verify_password
 from backend.models.user import User
 
 
@@ -49,6 +49,7 @@ def authenticate_user(
     user = get_user_by_email(db, email)
 
     if user is None:
+        verify_password(password, DUMMY_PASSWORD_HASH)
         return None
 
     if not verify_password(

@@ -9,6 +9,7 @@ from backend.core.config import settings
 
 
 password_hash = PasswordHash.recommended()
+DUMMY_PASSWORD_HASH = password_hash.hash("EvoMind-Dummy-Authentication-Password")
 
 
 def hash_password(password: str) -> str:

@@ -1,0 +1,226 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-evomind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evomind_local_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-evomind}
+
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-evomind} -d ${POSTGRES_DB:-evomind}"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+
+  migration:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+
+    environment:
+      APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
+
+      DATABASE_URL: >-
+        postgresql+psycopg://${POSTGRES_USER:-evomind}:${POSTGRES_PASSWORD:-evomind_local_change_me}@postgres:5432/${POSTGRES_DB:-evomind}
+
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-evomind-docker-development-secret-change-me-123456789}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+
+      AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-evomind_access_token}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    command:
+      [
+        "python",
+        "-m",
+        "alembic",
+        "upgrade",
+        "head"
+      ]
+
+    restart: "no"
+
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+
+    restart: unless-stopped
+
+    environment: &backend-environment
+      APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
+
+      DATABASE_URL: >-
+        postgresql+psycopg://${POSTGRES_USER:-evomind}:${POSTGRES_PASSWORD:-evomind_local_change_me}@postgres:5432/${POSTGRES_DB:-evomind}
+
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-evomind-docker-development-secret-change-me-123456789}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+
+      AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-evomind_access_token}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+
+      DATASET_STORAGE_PATH: datasets/uploads
+      MAX_DATASET_UPLOAD_MB: ${MAX_DATASET_UPLOAD_MB:-25}
+
+      EXPERIMENT_RESULT_STORAGE_PATH: experiments/results
+
+      MODEL_ARTIFACT_STORAGE_PATH: artifacts/models
+      FINAL_EVALUATION_STORAGE_PATH: artifacts/evaluations/final
+      MODEL_LINK_STORAGE_PATH: artifacts/models/links
+
+      EVOLUTION_SEARCH_STORAGE_PATH: artifacts/evolution/searches
+      EVOLUTION_CHECKPOINT_STORAGE_PATH: artifacts/evolution/checkpoints
+      LLM_GUIDANCE_STUDY_ROOT: artifacts/evaluations/llm_guidance_development_v1
+
+      EXPERIMENT_WORKER_POLL_INTERVAL_SECONDS: ${EXPERIMENT_WORKER_POLL_INTERVAL_SECONDS:-2.0}
+      EXPERIMENT_WORKER_STALE_AFTER_SECONDS: ${EXPERIMENT_WORKER_STALE_AFTER_SECONDS:-600}
+
+      EVOLUTION_WORKER_POLL_INTERVAL_SECONDS: ${EVOLUTION_WORKER_POLL_INTERVAL_SECONDS:-2.0}
+      EVOLUTION_WORKER_STALE_AFTER_SECONDS: ${EVOLUTION_WORKER_STALE_AFTER_SECONDS:-3900}
+
+    depends_on:
+      migration:
+        condition: service_completed_successfully
+
+    ports:
+      - "${API_HOST_PORT:-8000}:8000"
+
+    volumes: &backend-volumes
+      - datasets-data:/app/datasets
+      - experiments-data:/app/experiments
+      - artifacts-data:/app/artifacts
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/db', timeout=3)"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+
+  experiment-worker:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+      <<: *backend-environment
+
+    depends_on:
+      migration:
+        condition: service_completed_successfully
+
+      postgres:
+        condition: service_healthy
+
+    volumes:
+      *backend-volumes
+
+    command:
+      [
+        "python",
+        "-m",
+        "scripts.run_experiment_worker"
+      ]
+
+
+  evolution-worker:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+      <<: *backend-environment
+
+    depends_on:
+      migration:
+        condition: service_completed_successfully
+
+      postgres:
+        condition: service_healthy
+
+    volumes:
+      *backend-volumes
+
+    command:
+      [
+        "python",
+        "-m",
+        "scripts.run_evolution_worker"
+      ]
+
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+
+    restart: unless-stopped
+
+    environment:
+      NODE_ENV: production
+
+    depends_on:
+      api:
+        condition: service_healthy
+
+    ports:
+      - "${FRONTEND_HOST_PORT:-3000}:3000"
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+
+volumes:
+  postgres-data:
+  datasets-data:
+  experiments-data:
+  artifacts-data:

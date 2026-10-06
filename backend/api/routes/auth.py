@@ -30,6 +30,11 @@ router = APIRouter(
 )
 
 
+def _disable_auth_caching(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+
+
 @router.post(
     "/register",
     response_model=UserResponse,
@@ -37,8 +42,10 @@ router = APIRouter(
 )
 def register(
     payload: RegisterRequest,
+    response: Response,
     db: Session = Depends(get_db),
 ) -> User:
+    _disable_auth_caching(response)
     existing_user = get_user_by_email(
         db,
         payload.email,
@@ -75,6 +82,7 @@ def login(
     response: Response,
     db: Session = Depends(get_db),
 ) -> User:
+    _disable_auth_caching(response)
     user = authenticate_user(
         db,
         email=payload.email,
@@ -107,6 +115,7 @@ def login(
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def logout(response: Response) -> None:
+    _disable_auth_caching(response)
     response.delete_cookie(
         key=settings.auth_cookie_name,
         path="/",
@@ -121,6 +130,8 @@ def logout(response: Response) -> None:
     response_model=UserResponse,
 )
 def get_me(
+    response: Response,
     current_user: User = Depends(get_current_user),
 ) -> User:
+    _disable_auth_caching(response)
     return current_user

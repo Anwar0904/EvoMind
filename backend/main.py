@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from backend.api.router import api_router
 from fastapi.middleware.cors import CORSMiddleware
 from backend.core.config import settings
+from backend.core.http_security import SecurityHeadersMiddleware
 
 app = FastAPI(
     title="EvoMind API",
@@ -11,9 +12,7 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        settings.frontend_origin,
-    ],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=[
         "GET",
@@ -27,6 +26,8 @@ app.add_middleware(
         "Authorization",
     ],
 )
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(
     api_router,

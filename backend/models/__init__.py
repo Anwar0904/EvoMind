@@ -7,6 +7,8 @@ from backend.models.job import Job
 from backend.models.dataset_ml_configuration import DatasetMLConfiguration
 from backend.models.evaluation_protocol import EvaluationProtocol
 from backend.models.pipeline_version import PipelineVersion
+from backend.models.evolution_job import EvolutionJob
+from backend.models.evolution_run import EvolutionRun
 
 __all__ = [
     "Project",
@@ -17,5 +19,7 @@ __all__ = [
     "Job",
     "DatasetMLConfiguration",
     "EvaluationProtocol",
-    "-PipelineVersion",
+    "PipelineVersion",
+    "EvolutionJob",
+    "EvolutionRun",
 ]

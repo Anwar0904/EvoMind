@@ -175,3 +175,137 @@ export type ExperimentResultEnvelope = {
   result: ExperimentTerminalResult | null;
   job_error: string | null;
 };
+
+export type EvolutionRun = {
+  id: string;
+  project_id: string;
+
+  dataset_version_id: string;
+  pipeline_version_id: string;
+  evaluation_protocol_id: string;
+
+  search_id: string;
+
+  strategy: string;
+  schema_version: string;
+  configuration: {
+    offspring_per_parent: number;
+    survivor_count: number;
+    max_generations: number;
+    crossover_per_pair: number;
+    max_evaluations: number;
+    timeout_seconds: number;
+    search_timeout_seconds: number;
+    random_seed: number;
+  };
+
+  random_seed: number;
+  status: string;
+
+  completed_generations: number;
+  total_evaluations: number;
+
+  best_f1_macro: number | null;
+  best_pipeline_id: string | null;
+
+  stop_reason: string | null;
+  last_error: string | null;
+
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  updated_at: string;
+};
+
+export type EvolutionProgress = {
+  evolution_run_id: string;
+  search_id: string;
+
+  status: string;
+  job_status: string;
+
+  completed_generations: number;
+  max_generations: number;
+
+  total_evaluations: number;
+  max_evaluations: number;
+
+  best_f1_macro: number | null;
+  best_pipeline_id: string | null;
+
+  stop_reason: string | null;
+  error: string | null;
+};
+
+export type EvolutionGenerationSummary = {
+  generation: number;
+  candidate_count: number;
+  successful_count: number;
+  failed_count: number;
+  survivor_count: number;
+  new_evaluations: number;
+  total_evaluations: number;
+  best_f1_macro: number | null;
+};
+
+export type EvolutionBestCandidate = {
+  pipeline_id: string;
+  pipeline: Record<string, unknown>;
+  metrics: Record<string, number>;
+  converged: boolean;
+};
+
+export type EvolutionResult = {
+  search_id: string;
+  status: string;
+  result_available: boolean;
+
+  stop_reason: string | null;
+  duration_seconds: number | null;
+  total_evaluations: number;
+
+  best_candidate: EvolutionBestCandidate | null;
+  generations: EvolutionGenerationSummary[];
+
+  error: string | null;
+};
+
+export class EvolutionApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function evolutionRequest<T>(projectId: string, suffix = "", init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/projects/${projectId}/evolution-runs${suffix}`, {
+    ...init,
+    credentials: "include",
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new EvolutionApiError(response.status,
+      typeof data?.detail === "string" ? data.detail : "Unable to load evolution state.");
+  }
+  return data as T;
+}
+
+export const fetchEvolutionRuns = (projectId: string, signal?: AbortSignal) =>
+  evolutionRequest<EvolutionRun[]>(projectId, "", { signal });
+export const fetchEvolutionRun = (projectId: string, runId: string, signal?: AbortSignal) =>
+  evolutionRequest<EvolutionRun>(projectId, `/${runId}`, { signal });
+export const fetchEvolutionProgress = (projectId: string, runId: string, signal?: AbortSignal) =>
+  evolutionRequest<EvolutionProgress>(projectId, `/${runId}/progress`, { signal });
+export const fetchEvolutionResult = (projectId: string, runId: string, signal?: AbortSignal) =>
+  evolutionRequest<EvolutionResult>(projectId, `/${runId}/result`, { signal });
+
+export type EvolutionRunCreate = Pick<EvolutionRun,
+  "dataset_version_id" | "pipeline_version_id" | "evaluation_protocol_id" | "strategy" | "random_seed"
+> & EvolutionRun["configuration"];
+
+export const createEvolutionRun = (projectId: string, request: EvolutionRunCreate) =>
+  evolutionRequest<EvolutionRun>(projectId, "", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });

@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from backend.api.routes.auth import router as auth_router
 from backend.api.routes.datasets import router as datasets_router
 from backend.api.routes.experiments import router as experiments_router
+from backend.api.routes.evolution import router as evolution_router
 from backend.api.routes.health import router as health_router
 from backend.api.routes.projects import router as project_router
 from backend.api.routes.research_configurations import (
@@ -37,3 +38,4 @@ api_router.include_router(
     research_configurations_router,
     tags=["Research Configurations"],
 )
+api_router.include_router(evolution_router, tags=["Evolution"])

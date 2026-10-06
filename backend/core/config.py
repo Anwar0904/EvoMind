@@ -15,8 +15,14 @@ class Settings(BaseSettings):
 
     experiment_result_storage_path: str = "experiments/results"
 
+    evolution_search_storage_path: str = "artifacts/evolution/searches"
+    evolution_checkpoint_storage_path: str = "artifacts/evolution/checkpoints"
+
     experiment_worker_poll_interval_seconds: float = 2.0
     experiment_worker_stale_after_seconds: int = 600
+
+    evolution_worker_poll_interval_seconds: float = 2.0
+    evolution_worker_stale_after_seconds: int = 3900
 
     auth_cookie_name: str = "evomind_access_token"
     cookie_secure: bool = False

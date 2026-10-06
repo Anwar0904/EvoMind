@@ -15,6 +15,8 @@ const defaultSteps: WorkflowStep[] = [
   {
     label: "Run",
   },
+  { label: "Evolution" },
+  { label: "Best Pipeline" },
 ];
 
 export default function WorkflowStepper({
@@ -63,7 +65,7 @@ export default function WorkflowStepper({
                 className={`
                   hidden
                   text-[11px]
-                  sm:inline
+                  lg:inline
                   ${
                     active
                       ? "font-medium text-slate-100"
@@ -80,10 +82,11 @@ export default function WorkflowStepper({
             {index !== steps.length - 1 && (
               <div
                 className={`
-                  mx-3
+                  mx-1
                   h-px
-                  w-5
-                  sm:w-10
+                  w-2
+                  sm:mx-3
+                  sm:w-6
                   ${complete ? "bg-violet-500/50" : "bg-slate-800"}
                 `}
               />

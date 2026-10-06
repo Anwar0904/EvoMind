@@ -12,6 +12,8 @@ import {
   DatasetDetail,
   Experiment,
   ResearchConfigurationCreateResponse,
+  createEvolutionRun,
+  EvolutionApiError,
 } from "@/lib/api";
 
 type ModelChoice = "logistic_regression" | "random_forest";
@@ -86,6 +88,10 @@ export default function ConfigureSearchPage() {
   const [validationFraction, setValidationFraction] = useState(0.2);
 
   const [randomSeed, setRandomSeed] = useState(42);
+  const [executionMode, setExecutionMode] = useState("experiment");
+  const [maxGenerations, setMaxGenerations] = useState(5);
+  const [maxEvaluations, setMaxEvaluations] = useState(20);
+  const [searchTimeout, setSearchTimeout] = useState(180);
   const [timeoutSeconds, setTimeoutSeconds] = useState(120);
   const [memoryLimitMb, setMemoryLimitMb] = useState(512);
   const [cpuThreads, setCpuThreads] = useState(1);
@@ -300,6 +306,25 @@ export default function ConfigureSearchPage() {
       const configuration: ResearchConfigurationCreateResponse =
         await configurationResponse.json();
 
+      if (executionMode === "evolution") {
+        const run = await createEvolutionRun(params.id, {
+          dataset_version_id: dataset.latest_version.id,
+          pipeline_version_id: configuration.pipeline_version.id,
+          evaluation_protocol_id: configuration.evaluation_protocol.id,
+          strategy: "mutation_only",
+          offspring_per_parent: 1,
+          survivor_count: 1,
+          max_generations: maxGenerations,
+          crossover_per_pair: 0,
+          max_evaluations: maxEvaluations,
+          timeout_seconds: timeoutSeconds,
+          search_timeout_seconds: searchTimeout,
+          random_seed: randomSeed,
+        });
+        router.push(`/projects/${params.id}/evolution/${run.id}`);
+        return;
+      }
+
       const experimentResponse = await fetch(
         `${API_BASE_URL}/api/v1/projects/${params.id}/experiments`,
         {
@@ -345,8 +370,12 @@ export default function ConfigureSearchPage() {
       const experiment: Experiment = await experimentResponse.json();
 
       router.push(`/projects/${params.id}/experiments/${experiment.id}`);
-    } catch {
-      setError("Unable to connect to the EvoMind API.");
+    } catch (cause) {
+      if (cause instanceof EvolutionApiError && cause.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setError(cause instanceof Error ? cause.message : "Unable to connect to the EvoMind API.");
     } finally {
       setStarting(false);
     }
@@ -694,7 +723,7 @@ export default function ConfigureSearchPage() {
                     htmlFor="timeout"
                     className="text-xs font-medium text-slate-300"
                   >
-                    Timeout (seconds)
+                    {executionMode === "evolution" ? "Candidate timeout (seconds)" : "Timeout (seconds)"}
                   </label>
 
                   <input
@@ -710,7 +739,7 @@ export default function ConfigureSearchPage() {
                   />
                 </div>
 
-                <div>
+                {executionMode === "experiment" && <><div>
                   <label
                     htmlFor="memory"
                     className="text-xs font-medium text-slate-300"
@@ -750,7 +779,7 @@ export default function ConfigureSearchPage() {
                     }
                     className="ev-input mt-2 w-full"
                   />
-                </div>
+                </div></>}
               </div>
             </section>
 
@@ -760,17 +789,32 @@ export default function ConfigureSearchPage() {
               </div>
             )}
 
+            <section className="ev-panel p-6">
+              <label htmlFor="execution-mode" className="text-sm font-medium text-slate-200">Execution mode</label>
+              <select id="execution-mode" className="ev-input mt-2 w-full" value={executionMode} onChange={event => setExecutionMode(event.target.value)}>
+                <option value="experiment">Single experiment</option>
+                <option value="evolution">Evolution search</option>
+              </select>
+              {executionMode === "evolution" && <div className="mt-4 space-y-4">
+                <p className="text-xs leading-5 text-slate-400">Mutation-only search starts from this baseline with one offspring per parent and one survivor. Limits are ceilings; the search may stop earlier.</p>
+                <div><label htmlFor="max-generations" className="text-xs text-slate-300">Maximum generations</label><input id="max-generations" type="number" min={1} max={100} required value={maxGenerations} onChange={event => setMaxGenerations(Number(event.target.value))} className="ev-input mt-2 w-full" /></div>
+                <div><label htmlFor="max-evaluations" className="text-xs text-slate-300">Maximum evaluations</label><input id="max-evaluations" type="number" min={1} max={1000} required value={maxEvaluations} onChange={event => setMaxEvaluations(Number(event.target.value))} className="ev-input mt-2 w-full" /></div>
+                <div><label htmlFor="search-timeout" className="text-xs text-slate-300">Search time budget (seconds)</label><input id="search-timeout" type="number" min={1} max={3600} required value={searchTimeout} onChange={event => setSearchTimeout(Number(event.target.value))} className="ev-input mt-2 w-full" /></div>
+                <p className="text-xs text-slate-500">The execution timeout above applies to each candidate evaluation.</p>
+              </div>}
+            </section>
+
             <PrimaryButton
               type="submit"
               disabled={starting || !targetColumn || targetLooksHighCardinality}
               className="w-full justify-center"
             >
-              {starting ? "Creating Experiment…" : "Start Experiment →"}
+              {starting ? "Queuing Run…" : executionMode === "evolution" ? "Start Evolution Search →" : "Start Experiment →"}
             </PrimaryButton>
 
             <p className="text-center text-[11px] leading-5 text-slate-700">
               Starting creates immutable research configuration records and
-              queues the experiment for background execution.
+              queues the selected run for background execution.
             </p>
           </div>
         </form>

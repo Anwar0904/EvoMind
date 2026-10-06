@@ -331,8 +331,10 @@ Current application areas include:
         │   └── [datasetId]
         │       ├── analysis
         │       └── configure
-        └── experiments
-            └── [experimentId]
+        ├── experiments
+        │   └── [experimentId]
+        └── evolution
+            └── [evolutionRunId]
 ```
 
 The frontend communicates with FastAPI rather than connecting directly to PostgreSQL or research modules.
@@ -361,7 +363,8 @@ backend/api/
     ├── health.py
     ├── projects.py
     ├── research_configurations.py
-    └── experiments.py
+    ├── experiments.py
+    └── evolution.py
 ```
 
 The API layer should remain thin.
@@ -445,7 +448,7 @@ User
   └── Projects
 ```
 
-A project contains datasets, research configurations, and experiments. Search processes, models, and reports are future Web/System integrations.
+A project contains datasets, research configurations, experiments, and evolution runs. Model registry and reporting are future Web/System integrations.
 
 ---
 
@@ -1243,42 +1246,497 @@ The result API validates the stored terminal result and verifies that its experi
 
 ---
 
-# 26. Evolution Architecture
+# 26. Evolution Platform Architecture
 
-Evolutionary search operates on validated machine-readable pipelines.
+EvoMind's Evolution Platform connects the Web/System layer to the existing
+research-owned evolutionary search engine without reimplementing search logic.
 
-Conceptually:
+The implemented flow is:
 
 ```text
-Initial Population
-       ↓
-Evaluation
-       ↓
-Selection
-       ↓
-Mutation / Crossover
-       ↓
-LLM-Guided Proposals
-       ↓
-Validation
-       ↓
-Next Generation
+Project
+   ↓
+Immutable DatasetVersion
+   ↓
+DatasetMLConfiguration
+   ↓
+PipelineVersion
+   ↓
+EvaluationProtocol
+   ↓
+EvolutionRun
+   ↓
+EvolutionJob
+   ↓
+Background Evolution Worker
+   ↓
+Web/System Evolution Adapter
+   ↓
+Research Population Search
+   ↓
+Generation Checkpoints
+   ↓
+Terminal Search Record
+   ↓
+Evolution Progress API
+   ↓
+Evolution Progress UI
+   ↓
+Best Validation Pipeline
 ```
 
-The LLM does not replace the evolutionary algorithm.
+The current Web/System evolution workflow supports supervised tabular
+classification using the `mutation_only` search strategy. The product form
+sets crossover to zero and disables LLM guidance; the API also accepts a bounded
+`crossover_per_pair` control for the existing research engine.
 
-It provides structured guidance inside a controlled search process.
+LLM-guided evolutionary execution exists in the research layer but is not yet
+exposed through the Web/System evolution workflow. Agent and LLM observability
+are handled separately in the next platform stage.
 
-The system should preserve:
+```text
+                         EvoMind Evolution Platform
 
-- generation
-- parent relationship
-- mutation/crossover source
-- pipeline identity
-- fitness
-- experiment result
-- failures
-- LLM attribution
+┌──────────────────────── Web / System Layer ─────────────────────────┐
+│                                                                    │
+│  Next.js Evolution UI                                              │
+│           │                                                        │
+│           ▼                                                        │
+│  FastAPI Evolution API                                             │
+│           │                                                        │
+│           ▼                                                        │
+│  PostgreSQL                                                        │
+│   ├─ EvolutionRun                                                  │
+│   └─ EvolutionJob                                                  │
+│           │                                                        │
+│           ▼                                                        │
+│  Evolution Worker                                                  │
+│           │                                                        │
+│           ▼                                                        │
+│  Evolution Integration Adapter                                     │
+│                                                                    │
+└────────────────────────────┬───────────────────────────────────────┘
+                             │
+                             ▼
+┌──────────────────────── Research Layer ─────────────────────────────┐
+│                                                                    │
+│  Search Space                                                      │
+│       ↓                                                            │
+│  Population Generation                                            │
+│       ↓                                                            │
+│  Candidate Evaluation                                              │
+│       ↓                                                            │
+│  Selection                                                         │
+│       ↓                                                            │
+│  Mutation / Crossover                                              │
+│       ↓                                                            │
+│  Lineage                                                           │
+│       ↓                                                            │
+│  Generation Checkpoint                                             │
+│       ↓                                                            │
+│  Final Best Validation Pipeline                                    │
+│                                                                    │
+└────────────────────────────────────────────────────────────────────┘
+                             │
+                             ▼
+                  Immutable Artifact Storage
+```
+
+## Evolution Responsibility Boundary
+
+The Web/System layer owns:
+
+- authentication
+- authorization
+- EvolutionRun persistence
+- EvolutionJob persistence
+- queue claiming
+- retries
+- stale-job recovery
+- worker orchestration
+- checkpoint artifact locations
+- terminal search artifact locations
+- progress synchronization
+- REST APIs
+- frontend visualization
+
+The Research layer owns:
+
+- population generation
+- mutation
+- crossover
+- candidate deduplication
+- candidate evaluation
+- survivor selection
+- lineage
+- search-space validation
+- checkpoint validation
+- search-result validation
+- resume semantics
+- evolutionary stopping rules
+
+The Web/System layer must call these research capabilities through adapters.
+
+It must not duplicate or rewrite the algorithms implemented under:
+
+```text
+backend/evolution/
+backend/agents/
+backend/evaluation/
+backend/ml/
+contracts/
+```
+
+## Evolution Persistence Model
+
+EvoMind separates queryable platform state from immutable research artifacts.
+
+```text
+PostgreSQL
+│
+├── EvolutionRun
+│   ├── project_id
+│   ├── dataset_version_id
+│   ├── pipeline_version_id
+│   ├── evaluation_protocol_id
+│   ├── search_id
+│   ├── strategy
+│   ├── configuration
+│   ├── status
+│   ├── completed_generations
+│   ├── total_evaluations
+│   ├── best_f1_macro
+│   ├── best_pipeline_id
+│   ├── stop_reason
+│   └── timestamps
+│
+└── EvolutionJob
+    ├── evolution_run_id
+    ├── status
+    ├── attempt_count
+    ├── max_attempts
+    ├── available_at
+    ├── locked_at
+    ├── worker_id
+    └── last_error
+```
+
+Generation-level research state is intentionally not duplicated into relational
+tables.
+
+Instead:
+
+```text
+PostgreSQL
+    = queryable run-level state
+
+Generation checkpoint JSON
+    = immutable generation-level research state
+
+Terminal search JSON
+    = immutable completed-search research state
+```
+
+This prevents PostgreSQL and research artifacts from becoming competing sources
+of truth.
+
+## Evolution Artifact Storage
+
+Generation checkpoints and terminal search results are stored outside the
+relational database.
+
+Default paths:
+
+```text
+artifacts/evolution/checkpoints/
+artifacts/evolution/searches/
+```
+
+These are runtime artifacts and are not source-controlled.
+
+Generation checkpoints use deterministic identities derived from:
+
+```text
+search_id + generation
+```
+
+Example:
+
+```text
+artifacts/evolution/checkpoints/
+└── <search-id>/
+    ├── generation-000001.json
+    ├── generation-000002.json
+    └── generation-000003.json
+```
+
+Terminal results are stored as:
+
+```text
+artifacts/evolution/searches/
+└── <search-id>.json
+```
+
+Both artifact types are validated through the existing research contracts before
+being consumed by the Web/System layer. The paths are configurable through
+`evolution_checkpoint_storage_path` and `evolution_search_storage_path`.
+Publication refuses overwrites, and terminal records are verified by readback.
+
+## Evolution Execution Path
+
+Creating an evolution run does not execute search synchronously.
+
+```text
+POST Evolution Run
+       ↓
+EvolutionRun = queued
+       +
+EvolutionJob = queued
+       ↓
+Evolution Worker
+       ↓
+Atomic Job Claim
+       ↓
+EvolutionRun = running
+       ↓
+Resolve Exact Persisted Inputs
+       ↓
+Build Research Search Space
+       ↓
+run_population_search(...)
+       ↓
+Generation Callback
+       ↓
+Validate + Save Checkpoint
+       ↓
+Update PostgreSQL Progress
+       ↓
+Next Generation
+       ↓
+Build + Validate Terminal Search Record
+       ↓
+Persist Immutable Search Result
+       ↓
+EvolutionJob = completed
+EvolutionRun = completed
+```
+
+The evolution API never runs the search inside the HTTP request. The worker is
+started separately with `PYTHONPATH=. python scripts/run_evolution_worker.py`.
+
+Claims use PostgreSQL `FOR UPDATE SKIP LOCKED`. A claim increments the attempt
+count and synchronizes Job `processing` with Run `running`. Successful execution
+marks both completed. Unexpected exceptions use bounded retries (three attempts
+by default); `TerminalJobError` fails immediately. Stale processing jobs are
+requeued or failed according to the remaining attempt budget.
+
+The default worker poll interval is two seconds. Its default stale threshold is
+3900 seconds, exceeding the schema's maximum search timeout of 3600 seconds.
+The worker entrypoint rejects thresholds at or below that maximum.
+
+## Evolution Input Resolution
+
+The evolution adapter resolves research inputs from persisted Day 10 records.
+
+The exact input chain is:
+
+```text
+EvolutionRun
+   ↓
+DatasetVersion
+   ↓
+DatasetMLConfiguration
+   ↓
+X / y
+numeric_columns
+categorical_columns
+
+EvolutionRun
+   ↓
+PipelineVersion
+   ↓
+reference pipeline specification
+
+EvolutionRun
+   ↓
+EvaluationProtocol
+   ↓
+validation_fraction
+```
+
+The baseline pipeline is converted into the research engine's bounded
+classification search space.
+
+`SQLExperimentResolver` supplies the exact Day 10 feature roles, target,
+reference pipeline, and validation fraction. This adapter does not invoke
+`prepare_classification_csv()` or create another development/test partition.
+
+All resolved resources must belong to the same project and exact immutable
+dataset version. Configuration records the resolved development-data fingerprint
+required by the research resume contract.
+
+## Generation Checkpoint Synchronization
+
+The research engine emits a checkpoint only after a generation has completed.
+
+A checkpoint contains real research state including:
+
+```text
+completed_generations
+history
+measured
+failed
+survivors
+next_parents
+total_evaluations
+duration_seconds
+```
+
+The Web/System adapter projects selected queryable fields into EvolutionRun:
+
+```text
+completed_generations
+total_evaluations
+best_f1_macro
+best_pipeline_id
+```
+
+The UI therefore displays actual completed work rather than estimated or
+fabricated progress.
+
+## Evolution Retry and Resume Semantics
+
+Evolution retries preserve completed research work.
+
+If a worker fails after one or more generation checkpoints:
+
+```text
+latest valid checkpoint
+        ↓
+worker retry
+        ↓
+resume_checkpoint
+        ↓
+continue from completed generation
+```
+
+The platform does not reset:
+
+```text
+completed_generations
+total_evaluations
+best_f1_macro
+best_pipeline_id
+```
+
+because those values represent real persisted research progress.
+
+If an immutable terminal search result already exists, the adapter loads and
+reuses it instead of executing the search again.
+
+This provides two levels of idempotency:
+
+```text
+checkpoint exists
+→ resume from checkpoint
+
+terminal result exists
+→ return terminal result without rerunning search
+```
+
+Before resume, the adapter validates checkpoint dataset/protocol identity and
+configuration. The research engine verifies the development-data fingerprint,
+environment, initial parents, and bounded controls. Existing checkpoint state
+must match exactly; a differing generation is rejected rather than overwritten.
+
+LLM checkpoint resume is not exposed through the current Web/System evolution
+workflow.
+
+## Evolution Stopping Semantics
+
+Evolution can terminate for multiple valid reasons:
+
+```text
+max_generations
+max_evaluations
+search_timeout
+```
+
+A run can therefore finish successfully even when:
+
+```text
+completed_generations < configured max_generations
+```
+
+For example, a search may reach its evaluation budget during generation 3 of a
+configured 5-generation run.
+
+The frontend must not interpret generation count as a percentage of guaranteed
+remaining work.
+
+## Evolution Frontend
+
+Implemented routes:
+
+```text
+/projects/{project_id}/evolution
+
+/projects/{project_id}/evolution/{evolution_run_id}
+```
+
+The overview page displays persisted EvolutionRun records.
+
+The detail page displays:
+
+- current run status
+- background job state
+- completed generation count
+- evaluation count
+- maximum configured budgets
+- current best validation macro F1
+- stop reason
+- generation trajectory
+- candidate counts
+- successful evaluations
+- failed evaluations
+- survivor counts
+- best validation pipeline
+- validation metrics
+- search provenance
+
+The existing dataset configuration form offers single-experiment or evolution
+execution, requiring explicit target selection. Evolution controls expose
+maximum generations, maximum evaluations, candidate timeout, and search timeout.
+The project page links to the overview; no separate best-pipeline route exists.
+
+Queued and running runs are polled every two seconds. Detail requests for run,
+progress, and result are fetched in parallel.
+
+Polling stops after a terminal state. While searching, the UI shows checkpoint
+counters from PostgreSQL. Generation summaries and the full winning pipeline
+appear when the terminal record is available. A trajectory is drawn only with
+at least two measured generation points. Failed runs retain their real counters,
+best F1, and backend error. Counters are never turned into a completion percentage.
+
+Refreshing the page reconstructs the same state from PostgreSQL and immutable
+research artifacts.
+
+## Best Validation Pipeline
+
+The pipeline selected by evolution is described as the:
+
+> Best validation pipeline discovered by this search.
+
+It must not automatically be described as:
+
+- final model
+- production model
+- deployed model
+- registered model
+- test-set winner
+
+Model promotion, final evaluation, registry persistence, and deployment are
+separate platform stages.
 
 ---
 
@@ -1512,43 +1970,38 @@ Validate:
 # 35. Current Implemented Product Flow
 
 ```text
-Register / Login
+Project
    ↓
-Create Project
+Dataset Upload → Immutable Dataset Version → Dataset Analysis
    ↓
-Upload CSV Dataset
-   ↓
-Immutable Dataset Version
-   ↓
-Dataset Analysis
-   ↓
-Explicit Target Selection
-   ↓
-Configure Classification Experiment
-   ↓
-Persist Research Configuration
-   ↓
-Create Experiment + Background Job
-   ↓
-Worker Execution
-   ↓
-Real ML Training + Validation
-   ↓
-Persist Terminal Result
-   ↓
-Experiment Progress + Results
+Explicit Target Selection → Persist Research Configuration
+   ├── Single Experiment → Experiment Job → Worker → Experiment Results
+   └── Evolution Run → Evolution Job → Evolution Worker
+                              ↓
+                         Population Search
+                              ↓
+                       Generation Checkpoints
+                              ↓
+                        Evolution Results
+                              ↓
+                     Best Validation Pipeline
 ```
 
-The result UI displays real persisted research values, including:
+Both execution modes use the exact persisted classification configuration.
+A single experiment is available as a baseline evaluation; the evolution API
+does not require an already-completed single experiment.
 
-- F1 Macro
-- Accuracy
-- execution duration
-- experiment status
-- experiment provenance
-- resource limits
+The UI displays persisted status, measured F1 Macro and Accuracy, factual
+completed-work counters, execution duration, and provenance. It does not invent
+progress percentages or infer the prediction target.
 
-Progress is persisted lifecycle state, not an invented completion percentage. The configuration UI requires explicit target selection and warns about high-cardinality targets; backend preflight remains authoritative.
+Day 11A–11E are complete: persistence, research adapter, worker/resume, REST API,
+and Evolution UI with best validation pipeline visualization. Browser verification
+covered run creation, queued/running state, live checkpoint counters, terminal
+metrics, stopped polling, refresh persistence, and desktop/mobile layouts.
+The verified run completed three generations and six evaluations, with validation
+F1 Macro `0.7333` and Accuracy `0.7500`. These are workflow evidence, not fixed
+outputs or evidence of improved research performance.
 
 ---
 
@@ -1584,6 +2037,14 @@ Real classification execution
 Immutable terminal-result storage
 Experiment result API
 Experiment progress and results UI
+EvolutionRun and EvolutionJob persistence
+Independent evolution queue and worker
+SQL-backed evolution adapter
+Checkpoint synchronization and validated resume
+Immutable terminal search records
+Evolution REST APIs
+Evolution overview and progress UI
+Best validation pipeline visualization
 Web/System tests
 GitHub Actions CI
 ```
@@ -1604,21 +2065,28 @@ GitHub Actions CI
 - experiment result API
 - experiment progress UI
 - experiment results UI
+- EvolutionRun and EvolutionJob persistence
+- evolution worker with bounded retries and stale recovery
+- validated checkpoint resume and terminal idempotency
+- evolutionary run APIs and real progress synchronization
+- immutable generation checkpoints and terminal search records
+- evolution overview and progress UI
+- best validation pipeline visualization
 
 ## Next
 
-- Evolution Platform
-- evolution persistence
-- evolutionary run APIs
-- generation progress
-- candidate lineage
-- best validation pipeline
-- agent observability
-- model registry
+- Agent Observability (Day 12)
+- agent events, proposal metadata, and guidance provenance
+- search influence and failure visibility
+- detailed candidate lineage inspection
+- model registry and model promotion
+- final evaluation through the product workflow
 - reporting
 - deployment hardening
 
-These are future Web/System integrations; research-engine capabilities may already exist independently. Each layer should be integrated only after its dependencies are verified.
+These are future Web/System integrations; research-engine capabilities may already
+exist independently. Agent Observability does not imply that LLM-guided search
+has been enabled in the current product workflow.
 
 ---
 

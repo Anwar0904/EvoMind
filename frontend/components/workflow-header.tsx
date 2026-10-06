@@ -24,7 +24,7 @@ export default function WorkflowHeader({
       "
     >
       <div className="mx-auto flex w-full max-w-6xl items-center">
-        <div className="w-24 shrink-0">
+        <div className="w-12 shrink-0 sm:w-24">
           {backHref ? (
             <Link
               href={backHref}
@@ -52,7 +52,7 @@ export default function WorkflowHeader({
           <WorkflowStepper currentStep={currentStep} />
         </div>
 
-        <div className="w-24" />
+        <div className="w-12 sm:w-24" />
       </div>
     </header>
   );

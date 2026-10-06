@@ -12,7 +12,8 @@ The API is responsible for product-facing operations such as:
 - dataset versioning
 - secure access control
 - integration with the EvoMind research engine
-- future experiment, evolution, agent, model, and reporting workflows
+- asynchronous experiment and evolution workflows
+- future agent observability, model registry, and reporting workflows
 
 The API must not expose undocumented research-engine internals.
 
@@ -934,24 +935,24 @@ The integration adapter exists to prevent the Web/API layer from becoming tightl
 
 # 16. Planned API Groups
 
-Research configuration and experiment APIs are implemented under owned projects:
+Research configuration, experiment, and evolution APIs are implemented under owned projects:
 
 ```text
 /api/v1/projects/{project_id}/research-configurations
 /api/v1/projects/{project_id}/experiments
+/api/v1/projects/{project_id}/evolution-runs
 ```
 
 The following API groups remain future Web/System integrations:
 
 ```text
 /api/v1/jobs
-/api/v1/evolution
 /api/v1/agents
 /api/v1/models
 /api/v1/reports
 ```
 
-The persistent job system is implemented internally; there is no standalone public Job API. Experiment result envelopes expose the associated job status and error.
+The persistent job system is implemented internally; there is no standalone public Job API. Experiment result envelopes and evolution progress expose associated job status and errors. Evolution jobs are internal; there is no standalone public EvolutionJob API.
 
 ---
 
@@ -1291,3 +1292,390 @@ Unexpected infrastructure exceptions use bounded retries. If attempts remain, Jo
 The production worker resolves persisted configuration through `SQLExperimentResolver` and executes the canonical research request through the existing classification runner and timed child process. A returned research failure raises `TerminalJobError` and marks both records failed without retry. An existing terminal result is checked before research is rerun, allowing state synchronization after a worker crash without overwriting the result.
 
 The frontend must display persisted state only. It must not fabricate progress percentages, metrics, experiment activity, success, or failures.
+
+---
+
+# Evolution API
+
+The Evolution API exposes asynchronous population-based search through
+project-owned resources.
+
+Current base path:
+
+```text
+/api/v1/projects/{project_id}/evolution-runs
+```
+
+All evolution endpoints require authentication and project ownership.
+
+The current Web/System evolution API supports:
+
+```text
+dataset ML task_type: classification
+strategy: mutation_only
+```
+
+## Create Evolution Run
+
+```http
+POST /api/v1/projects/{project_id}/evolution-runs
+```
+
+Content-Type: `application/json`. The referenced Day 10 dataset ML configuration
+must be classification; `task_type` is not a field in this request.
+
+Example request:
+
+```json
+{
+  "dataset_version_id": "uuid",
+  "pipeline_version_id": "uuid",
+  "evaluation_protocol_id": "uuid",
+  "strategy": "mutation_only",
+  "offspring_per_parent": 1,
+  "survivor_count": 1,
+  "max_generations": 5,
+  "crossover_per_pair": 0,
+  "max_evaluations": 10,
+  "timeout_seconds": 30,
+  "search_timeout_seconds": 180,
+  "random_seed": 42
+}
+```
+
+Successful creation:
+
+```text
+201 Created
+```
+
+Creation atomically persists:
+
+```text
+EvolutionRun
++
+EvolutionJob
+```
+
+Initial state (excerpt from the full EvolutionRun response):
+
+```json
+{
+  "status": "queued",
+  "completed_generations": 0,
+  "total_evaluations": 0,
+  "best_f1_macro": null,
+  "best_pipeline_id": null,
+  "stop_reason": null
+}
+```
+
+The request does not execute evolution synchronously.
+
+Possible errors:
+
+```text
+401 Unauthorized
+404 Project or referenced resource not found
+422 Invalid evolution configuration
+```
+
+Dataset version, pipeline version, and evaluation protocol must belong to the
+same project and exact dataset version.
+
+### Bounded Controls
+
+| Field | API default | Allowed values |
+| --- | --- | --- |
+| `offspring_per_parent` | 2 | integer 1–20 |
+| `survivor_count` | 2 | integer 1–20 |
+| `max_generations` | 5 | integer 1–100 |
+| `crossover_per_pair` | 0 | integer 0–10 |
+| `max_evaluations` | 20 | integer 1–1000 |
+| `timeout_seconds` | 30 | number greater than 0, at most 300 |
+| `search_timeout_seconds` | 180 | number greater than 0, at most 3600 |
+| `random_seed` | 42 | integer 0–4294967295 |
+
+`strategy` defaults to `mutation_only`; other strategy names return `422`.
+The frontend explicitly submits one offspring per parent, one survivor, and zero
+crossover. LLM guidance is disabled. Candidate timeout and total search timeout
+are separate bounds. Requested generations are a ceiling, not promised work.
+
+## List Evolution Runs
+
+```http
+GET /api/v1/projects/{project_id}/evolution-runs
+```
+
+Returns `200 OK` with a JSON array of project-owned EvolutionRun records,
+ordered by descending creation time (newest first). An empty project returns `[]`.
+Errors: `401` for missing authentication; `404` for an unavailable project.
+
+---
+
+## Get Evolution Run
+
+```http
+GET /api/v1/projects/{project_id}/evolution-runs/{evolution_run_id}
+```
+
+Returns `200 OK` with persisted run metadata and current platform-level state.
+The response includes `id`, `project_id`, exact dataset/pipeline/protocol IDs,
+`search_id`, `strategy`, `schema_version`, `configuration`, `random_seed`,
+`status`, `completed_generations`, `total_evaluations`, `best_f1_macro`,
+`best_pipeline_id`, `stop_reason`, `last_error`, and
+`created_at`/`started_at`/`finished_at`/`updated_at` timestamps.
+`configuration` stores the eight bounded controls documented above.
+Errors: `401` for missing authentication; `404` for an unavailable project or run.
+
+Cross-project and cross-user access is returned as `404`.
+
+## Get Evolution Progress
+
+```http
+GET /api/v1/projects/{project_id}/evolution-runs/{evolution_run_id}/progress
+```
+
+Example running response:
+
+```json
+{
+  "evolution_run_id": "uuid",
+  "search_id": "uuid",
+  "status": "running",
+  "job_status": "processing",
+  "completed_generations": 2,
+  "max_generations": 5,
+  "total_evaluations": 4,
+  "max_evaluations": 10,
+  "best_f1_macro": 0.7917,
+  "best_pipeline_id": "sha256-id",
+  "stop_reason": null,
+  "error": null
+}
+```
+
+Returns `200 OK`. Errors: `401` for missing authentication; `404` for an
+unavailable project or run; `500` if the run has no associated job.
+`error` uses the run error, falling back to the job error.
+
+Progress values represent only completed persisted work.
+
+The API does not return a fabricated percentage.
+
+The relationship:
+
+```text
+completed_generations / max_generations
+```
+
+must not be interpreted as guaranteed percentage completion because search may
+terminate early due to evaluation or time budgets.
+
+## Get Evolution Result
+
+```http
+GET /api/v1/projects/{project_id}/evolution-runs/{evolution_run_id}/result
+```
+
+Before a terminal research result exists:
+
+```json
+{
+  "search_id": "uuid",
+  "status": "running",
+  "result_available": false,
+  "stop_reason": null,
+  "duration_seconds": null,
+  "total_evaluations": 4,
+  "best_candidate": null,
+  "generations": [],
+  "error": null
+}
+```
+
+This is a valid polling response and is not treated as an error.
+
+After completion (Day 11 browser verification example; IDs are placeholders,
+metrics and duration are rounded for documentation):
+
+```json
+{
+  "search_id": "uuid",
+  "status": "completed",
+  "result_available": true,
+  "stop_reason": "max_generations",
+  "duration_seconds": 27.65,
+  "total_evaluations": 6,
+  "best_candidate": {
+    "pipeline_id": "sha256-id",
+    "pipeline": {
+      "model": {
+        "hyperparameters": {
+          "C": 1,
+          "class_weight": null,
+          "max_iter": 300
+        },
+        "name": "logistic_regression"
+      },
+      "preprocessing": {
+        "categorical": {
+          "encoder": "one_hot",
+          "handle_unknown": "ignore",
+          "imputer": "most_frequent"
+        },
+        "numeric": {
+          "imputer": "median",
+          "scaler": "standard"
+        }
+      },
+      "schema_version": "1.0",
+      "task_type": "classification"
+    },
+    "metrics": {
+      "accuracy": 0.75,
+      "f1_macro": 0.7333
+    },
+    "converged": true
+  },
+  "generations": [
+    {
+      "generation": 1,
+      "candidate_count": 4,
+      "successful_count": 4,
+      "failed_count": 0,
+      "survivor_count": 1,
+      "new_evaluations": 4,
+      "total_evaluations": 4,
+      "best_f1_macro": 0.7333
+    },
+    {
+      "generation": 2,
+      "candidate_count": 2,
+      "successful_count": 2,
+      "failed_count": 0,
+      "survivor_count": 1,
+      "new_evaluations": 1,
+      "total_evaluations": 5,
+      "best_f1_macro": 0.7333
+    },
+    {
+      "generation": 3,
+      "candidate_count": 2,
+      "successful_count": 2,
+      "failed_count": 0,
+      "survivor_count": 1,
+      "new_evaluations": 1,
+      "total_evaluations": 6,
+      "best_f1_macro": 0.7333
+    }
+  ],
+  "error": null
+}
+```
+
+The API validates the immutable stored search record before projecting it into
+the HTTP response and checks dataset/protocol identity against the run. The
+search identity must also match the artifact path. It returns a stable projection
+rather than raw history, caches, lineage, warnings, or other research internals.
+
+`status` is the persisted run state, while `result_available` reports artifact
+presence. A terminal artifact can appear before database completion is
+synchronized. A failed run may have no terminal artifact and still retain real
+checkpoint progress. `generations` is empty until the terminal artifact exists;
+use `/progress` for live checkpoint counters. `error` comes from the run record.
+
+Responses: `200 OK` (including pending or failed runs), `401 Unauthorized`,
+`404` for an unavailable project or run, and `500` for a corrupt/invalid stored
+record or mismatched identity. Reads never execute search.
+
+### Example Verification Run
+
+During Day 11 integration verification, one bounded run completed with:
+
+```text
+completed_generations: 3
+total_evaluations: 6
+f1_macro: 0.7333
+accuracy: 0.7500
+```
+
+These values are execution evidence only and are not fixed API outputs.
+
+## Evolution State Model
+
+Run and job state are distinct:
+
+```text
+EvolutionRun: queued → running    → completed / failed
+EvolutionJob: queued → processing → completed / failed
+```
+
+```text
+EvolutionRun created
+       ↓
+queued
+       ↓
+running
+       ↓
+completed
+```
+
+Failure path:
+
+```text
+queued
+  ↓
+running
+  ↓
+failed
+```
+
+Retry path:
+
+```text
+running
+   ↓
+temporary infrastructure failure
+   ↓
+queued
+   ↓
+resume from latest valid checkpoint
+```
+
+Terminal research artifacts are immutable.
+
+If a valid terminal search artifact already exists, worker retry must reuse it
+rather than rerunning the search.
+
+## Evolution Worker Contract
+
+The evolution API and evolution worker are separate processes.
+
+The API creates work.
+
+The worker executes work.
+
+Worker execution:
+
+```text
+claim queued EvolutionJob
+→ mark run running
+→ invoke Web/System evolution adapter
+→ execute research population search
+→ persist checkpoints
+→ synchronize progress
+→ persist terminal search result
+→ mark run/job completed
+```
+
+Queue claiming uses PostgreSQL `FOR UPDATE SKIP LOCKED` to prevent two workers
+from claiming the same queued job concurrently. Claims increment attempts
+atomically. Unexpected exceptions use bounded retries (three by default);
+`TerminalJobError` fails immediately. Retry and stale recovery preserve completed
+generations, evaluation count, best F1, and pipeline ID.
+
+The default stale threshold is 3900 seconds, exceeding the maximum permitted
+search timeout of 3600 seconds. The entrypoint rejects unsafe thresholds.
+Checkpoint resume verifies exact identity, configuration, environment, and
+resolved development-data fingerprint. Terminal reuse avoids fresh evaluations.

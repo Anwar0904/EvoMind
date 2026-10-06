@@ -1,6 +1,17 @@
 # EvoMind AI Development
 
-## Current State
+## Day 11 Web/System Status
+
+Day 11's classification evolution workflow is complete through persistence,
+research adapter, worker/retry/resume, authenticated APIs, and browser-verified
+progress and best-validation-pipeline UI. The research engine remains independently
+executable. The next Web/System stage is Day 12 — Agent Observability; product
+LLM-guided search and model promotion are not enabled by this milestone.
+
+The earlier foundation snapshot and research milestones below retain their
+historical context; their test counts are not current full-suite totals.
+
+## Historical Foundation Snapshot (Milestone 0)
 
 Milestone 0 — Foundation: in progress.
 
@@ -2189,3 +2200,82 @@ Existing pipeline IDs, saved search-space hashes, checkpoints, and
 historical pilot results are not rewritten. This fixes a reproducible
 numeric-format rejection case; it does not establish the cause of an
 older rejected proposal or demonstrate better search performance.
+
+## Web/System Evolution Integration
+
+The Web/System implementation now integrates the research evolutionary engine.
+
+The integration must preserve the following boundary:
+
+```text
+Web/System
+    ↓
+backend/integrations/evolution_search.py
+    ↓
+Research Evolution Engine
+```
+
+Web/System code may:
+
+- resolve persisted dataset/pipeline/evaluation references
+- call existing research search functions
+- provide checkpoint callbacks
+- persist validated checkpoints
+- persist validated terminal records
+- synchronize summary progress
+- resume from existing checkpoints
+
+Web/System code must not independently implement:
+
+- mutation
+- crossover
+- survivor selection
+- candidate ranking
+- lineage generation
+- search-space rules
+- LLM proposal generation
+- evolutionary stopping logic
+
+These remain research-owned.
+
+Current Web/System search strategy:
+
+```text
+mutation_only
+```
+
+Current Web/System task support:
+
+```text
+classification
+```
+
+LLM-guided search is intentionally not yet exposed through the product evolution
+workflow. LLM and agent observability are introduced separately so reasoning,
+proposal provenance, and model-call activity can be surfaced correctly.
+
+## Evolution Artifacts
+
+Research evolution artifacts are runtime records.
+
+```text
+artifacts/evolution/checkpoints/
+artifacts/evolution/searches/
+```
+
+Checkpoints represent completed generations.
+
+Search records represent terminal evolutionary searches.
+
+Both are validated against research contracts before use.
+
+Do not manually edit or overwrite these artifacts.
+
+Checkpoint resume records and verifies the fingerprint of the exact SQL-resolved
+Day 10 development data. The adapter must not introduce another held-out partition
+or reassess feature roles through `prepare_classification_csv()`.
+
+The Web/System browser verification completed three generations and six
+evaluations with validation F1 Macro `0.7333` and Accuracy `0.7500`. This proves
+workflow execution and accounting, not comparative research improvement, an LLM
+advantage, final held-out performance, or model promotion. It made no LLM calls.

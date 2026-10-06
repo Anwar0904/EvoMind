@@ -353,6 +353,12 @@ export default function ProjectDetailPage() {
               </Link>
             </section>
 
+            <section className="ev-panel p-5">
+              <h2 className="text-lg font-semibold">Evolution</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-400">Explore bounded pipeline searches and their best validation pipelines.</p>
+              <Link href={`/projects/${params.id}/evolution`} className="mt-4 inline-block text-sm text-violet-300 hover:text-white">View Evolution →</Link>
+            </section>
+
             <section className="ev-panel overflow-hidden">
               <div className="border-b border-white/[0.06] px-5 py-4">
                 <p className="text-xs font-medium text-slate-300">Workflow</p>

@@ -525,3 +525,53 @@ export const registerModel = (projectId: string, evolutionRunId: string) =>
   });
 export const retireModel = (projectId: string, modelId: string) =>
   modelRegistryRequest<RegisteredModel>(projectId, `/${modelId}/retire`, { method: "POST" });
+
+export type ProjectDatasetSummary = { dataset_count: number; dataset_version_count: number };
+export type ProjectExperimentSummary = { total: number; queued: number; running: number; completed: number; failed: number };
+export type ProjectEvolutionSummary = ProjectExperimentSummary & {
+  best_validation_f1_macro: number | null; best_pipeline_id: string | null; best_evolution_run_id: string | null;
+};
+export type ProjectModelSummary = {
+  total: number; registered: number; retired: number; latest_model_id: string | null; latest_registered_model_id: string | null;
+};
+export type ProjectRecentExperiment = {
+  id: string; status: string; dataset_version_id: string; created_at: string; finished_at: string | null;
+};
+export type ProjectRecentEvolutionRun = ProjectRecentExperiment & {
+  completed_generations: number; total_evaluations: number; best_f1_macro: number | null; best_pipeline_id: string | null;
+};
+export type ProjectRecentModel = {
+  id: string; model_id: string; evolution_run_id: string; status: string;
+  validation_metrics: Record<string, number>; final_test_metrics: Record<string, number>;
+  created_at: string; retired_at: string | null;
+};
+export type ProjectReport = {
+  schema_version: string; project_id: string; project_name: string; project_status: string; generated_at: string;
+  datasets: ProjectDatasetSummary; experiments: ProjectExperimentSummary; evolution: ProjectEvolutionSummary; models: ProjectModelSummary;
+  recent_experiments: ProjectRecentExperiment[]; recent_evolution_runs: ProjectRecentEvolutionRun[];
+  recent_models: ProjectRecentModel[]; limitations: string[];
+};
+export class ProjectReportApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+export async function fetchProjectReport(projectId: string, signal?: AbortSignal): Promise<ProjectReport> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/projects/${projectId}/report`, {
+    credentials: "include", cache: "no-store", signal,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new ProjectReportApiError(response.status,
+    typeof data?.detail === "string" ? data.detail : "Unable to load project report.");
+  return data as ProjectReport;
+}
+
+export async function downloadProjectReport(projectId: string): Promise<Blob> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/projects/${projectId}/report/export`, {
+    credentials: "include", cache: "no-store",
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new ProjectReportApiError(response.status,
+      typeof data?.detail === "string" ? data.detail : "Unable to export project report.");
+  }
+  return response.blob();
+}

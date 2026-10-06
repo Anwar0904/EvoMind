@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
+import ProjectDashboard from "@/components/project-dashboard";
 import PrimaryButton from "@/components/primary-button";
 import StatusBadge from "@/components/status-badge";
 import WorkflowHeader from "@/components/workflow-header";
@@ -220,7 +221,7 @@ export default function ProjectDetailPage() {
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-violet-400">
-              Project workspace
+              Project Dashboard
             </p>
 
             <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -228,8 +229,8 @@ export default function ProjectDetailPage() {
             </h1>
 
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-              Manage the research workspace before moving into dataset analysis
-              and experiment configuration.
+              Monitor datasets, experiments, evolutionary search, and verified model
+              evidence from one project view.
             </p>
           </div>
 
@@ -257,7 +258,12 @@ export default function ProjectDetailPage() {
           <Link href={`/projects/${params.id}/models`}>Model Registry</Link>
         </nav>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
+        <ProjectDashboard key={params.id} projectId={params.id} />
+
+        <section className="mt-10" aria-label="Project settings">
+          <p className="text-xs uppercase tracking-widest text-slate-400">Project Settings</p>
+          <h2 className="mt-2 text-xl font-semibold">Workspace Configuration</h2>
+        <div className="mt-6 grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
           <form onSubmit={handleSave} className="ev-panel p-6 sm:p-8">
             <div className="border-b border-white/[0.06] pb-5">
               <p className="text-xs font-medium uppercase tracking-[0.16em] text-violet-400">
@@ -365,44 +371,6 @@ export default function ProjectDetailPage() {
               <Link href={`/projects/${params.id}/evolution`} className="mt-4 inline-block text-sm text-violet-300 hover:text-white">View Evolution →</Link>
             </section>
 
-            <section className="ev-panel overflow-hidden">
-              <div className="border-b border-white/[0.06] px-5 py-4">
-                <p className="text-xs font-medium text-slate-300">Workflow</p>
-              </div>
-
-              <div className="p-5">
-                <div className="space-y-5">
-                  <WorkflowItem
-                    number="01"
-                    title="Project"
-                    detail="Workspace created"
-                    state="complete"
-                  />
-
-                  <WorkflowItem
-                    number="02"
-                    title="Dataset"
-                    detail="Upload and version data"
-                    state="next"
-                  />
-
-                  <WorkflowItem
-                    number="03"
-                    title="Configure"
-                    detail="Define ML execution"
-                    state="pending"
-                  />
-
-                  <WorkflowItem
-                    number="04"
-                    title="Run"
-                    detail="Execute experiments"
-                    state="pending"
-                  />
-                </div>
-              </div>
-            </section>
-
             <section className="rounded-xl border border-blue-400/10 bg-blue-400/[0.025] p-5">
               <div className="flex gap-3">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-400/10 text-xs font-semibold text-blue-300">
@@ -425,51 +393,16 @@ export default function ProjectDetailPage() {
           </aside>
         </div>
 
-        <div className="mt-8 flex items-center justify-between border-t border-white/[0.06] pt-5">
+        </section>
+
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-5">
           <div className="text-[11px] text-slate-700">Project ID</div>
 
-          <div className="font-mono text-[10px] text-slate-600">
+          <div className="break-all font-mono text-[10px] text-slate-600">
             {project.id}
           </div>
         </div>
       </section>
     </main>
-  );
-}
-
-function WorkflowItem({
-  number,
-  title,
-  detail,
-  state,
-}: {
-  number: string;
-  title: string;
-  detail: string;
-  state: "complete" | "next" | "pending";
-}) {
-  const indicator =
-    state === "complete"
-      ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
-      : state === "next"
-        ? "border-violet-400/30 bg-violet-500/10 text-violet-300"
-        : "border-white/[0.07] bg-white/[0.02] text-slate-700";
-
-  const titleStyle = state === "pending" ? "text-slate-600" : "text-slate-300";
-
-  return (
-    <div className="flex gap-3">
-      <div
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[9px] font-semibold ${indicator}`}
-      >
-        {state === "complete" ? "✓" : number}
-      </div>
-
-      <div className="min-w-0">
-        <p className={`text-xs font-medium ${titleStyle}`}>{title}</p>
-
-        <p className="mt-0.5 text-[11px] text-slate-700">{detail}</p>
-      </div>
-    </div>
   );
 }

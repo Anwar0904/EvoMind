@@ -1968,3 +1968,16 @@ The export must not include:
 - research-study reports
 
 `generated_at` is created when each report projection is built and may therefore differ between separate `/report` and `/report/export` requests.
+
+
+# Deployment Security Notes
+
+The API is designed to run behind an HTTPS-capable deployment layer in production.
+
+Authentication cookies must use secure transport in production, and `FRONTEND_ORIGIN` must match the deployed HTTPS frontend origin.
+
+Authentication endpoints return non-cacheable responses.
+
+CORS access is limited to configured trusted frontend origins.
+
+Application secrets, database credentials, JWT signing keys, and provider credentials must never be exposed through API responses or frontend environment variables.

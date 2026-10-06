@@ -2228,7 +2228,6 @@ Chat discussions, plans, prompts, and architectural ideas are not evidence that 
 
 Documentation should describe the actual repository state and explicitly label future architecture as planned.
 
-
 ## Model Registry Architecture
 
 EvoMind distinguishes between a development-search winner, final evaluation,
@@ -2439,3 +2438,85 @@ The export does not expose:
 - worker internals
 
 JSON was selected as the initial export format because it preserves exact structured values and provenance without introducing a second reporting representation.
+
+# Security and Deployment Hardening
+
+EvoMind includes a reproducible Docker-based runtime for the Web/System platform.
+
+The deployment topology is:
+
+```text
+Browser
+  ↓
+Next.js Frontend
+  ↓
+FastAPI API
+  ↓
+PostgreSQL
+  ↓
+Experiment Worker
+  ↓
+Evolution Worker
+```
+
+
+Database migrations are executed before the API starts.
+
+Persistent Docker volumes are used for:
+
+- PostgreSQL data
+- uploaded datasets
+- experiment results
+- evolution and model artifacts
+
+The API and background workers share the same persisted research artifacts where required.
+The two workers independently claim jobs from PostgreSQL; they do not call each other.
+
+## Security Hardening
+
+The Web/System layer includes:
+
+- Argon2 password hashing
+- JWT authentication through HttpOnly cookies
+- dummy password verification for unknown-email login attempts
+- no-cache authentication responses
+- security response headers
+- restricted CORS configuration
+- project ownership authorization
+- environment-based secret configuration
+- production validation for secure cookies, HTTPS frontend origins, and strong JWT secrets
+
+Production environments must not use development secrets or HTTP-only deployment settings.
+
+## Runtime Isolation
+
+The API and workers run as independent services.
+
+Restarting the API does not require restarting experiment or evolution workers.
+
+Restarting workers does not interrupt API availability.
+
+Job claiming uses transactional locking so the same queued job cannot be processed concurrently by multiple workers.
+
+Stale processing jobs can be recovered and retried under bounded retry limits.
+
+## Verified Runtime Behavior
+
+Docker integration testing verified:
+
+- PostgreSQL startup and health
+- complete Alembic migration replay
+- API health and database readiness
+- frontend production runtime
+- experiment-worker startup
+- evolution-worker startup
+- real experiment execution
+- real evolutionary search execution
+- persistent database state across Compose restarts
+- persistent experiment and evolution artifacts
+- shared artifact visibility between services
+- stale-job recovery
+- duplicate-claim protection
+- bounded retry behavior
+
+The Docker configuration is intended as a reproducible development and demonstration deployment baseline. Public production deployment still requires TLS termination, production-grade secrets, database backup strategy, and appropriate network controls.

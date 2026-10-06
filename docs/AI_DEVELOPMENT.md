@@ -2710,3 +2710,23 @@ retired history, bounded newest-first lists, export ownership/authentication, an
 usable settings during a controlled report failure. Isolated fixture records were
 removed after verification. These checks verify product behavior, not scientific
 generalization, deployment readiness, or causal LLM benefit.
+
+
+## Web/System Runtime Integration
+
+The research engine is executed through explicit Web/System integration adapters and background workers.
+
+Experiment and evolution workers run independently from the FastAPI request process.
+
+The Web/System queue layer provides:
+
+- transactional job claiming
+- duplicate-claim protection
+- bounded retries
+- stale-job recovery
+- persisted execution status
+- shared artifact storage
+
+These mechanisms provide orchestration only.
+
+They do not modify the research methodology, search space, evaluation logic, mutation strategy, or experimental contracts owned by the research engine.

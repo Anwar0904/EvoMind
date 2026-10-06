@@ -62,12 +62,16 @@ class CandidateIDSelector:
     def remaining_calls(self):
         return self._max_calls - self._model_calls
 
-    def select(self, known_pipelines: list[dict], *, measured_feedback: str = "") -> dict:
+    def select(self, known_pipelines: list[dict], *, measured_feedback: str = "",
+               deadline_at: float | None = None) -> dict:
         """Return a selected pipeline or an explicit nonselection status.
 
         Feedback is caller-curated development/validation evidence, never test
         results or raw dataset rows. The selector cannot certify its provenance.
         """
+        if deadline_at is not None and (isinstance(deadline_at, bool)
+                or not isinstance(deadline_at, (int, float)) or not isfinite(deadline_at)):
+            raise ValueError("deadline_at must be finite or None.")
         if not isinstance(measured_feedback, str):
             raise ValueError("measured_feedback must be text.")
         if len(measured_feedback.encode("utf-8")) > 12000:
@@ -87,6 +91,9 @@ class CandidateIDSelector:
             "duration_seconds": 0.0, "diagnostic": None,
         }
         if pool["status"] == "exhausted":
+            return result
+        if deadline_at is not None and perf_counter() >= deadline_at:
+            result["status"] = "deadline_exhausted"
             return result
         if not self.remaining_calls:
             result["status"] = "call_budget_exhausted"
@@ -113,13 +120,20 @@ class CandidateIDSelector:
                          sort_keys=True, allow_nan=False)
         )
         result["prompt_sha256"] = memory_record_hash(prompt)
+        call_timeout = self._timeout
+        if deadline_at is not None:
+            remaining = deadline_at - perf_counter()
+            if remaining <= 0:
+                result["status"] = "deadline_exhausted"
+                return result
+            call_timeout = min(call_timeout, remaining)
         self._model_calls += 1
         result.update(model_called=True, model_calls=self._model_calls,
                       remaining_calls=self.remaining_calls)
         started = perf_counter()
         try:
             response = self._client.generate(
-                prompt, schema=deepcopy(schema), timeout_seconds=self._timeout)
+                prompt, schema=deepcopy(schema), timeout_seconds=call_timeout)
         except Exception:
             result.update(status="provider_error", diagnostic="provider_exception")
             result["duration_seconds"] = perf_counter() - started

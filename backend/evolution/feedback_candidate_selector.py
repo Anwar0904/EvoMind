@@ -3,6 +3,7 @@
 from copy import deepcopy
 import json
 from math import isfinite
+from time import perf_counter
 
 from backend.agents.comparison_execution import memory_record_hash
 from backend.ai.candidate_selector import CandidateIDSelector
@@ -40,7 +41,8 @@ class FeedbackCandidateSelector:
         return [self._canonical(item) for item in pipelines]
 
     def propose(self, measured, failed, pending, *, read_current_known,
-                remaining_evaluations: int, feedback_limit: int = 5):
+                remaining_evaluations: int, feedback_limit: int = 5,
+                deadline_at: float | None = None):
         """Use caller-supplied validation records; recheck before handoff.
 
         read_current_known returns the complete current evaluated/failed/pending
@@ -48,6 +50,9 @@ class FeedbackCandidateSelector:
         """
         if not callable(read_current_known):
             raise ValueError("A current-known-set reader is required.")
+        if deadline_at is not None and (isinstance(deadline_at, bool)
+                or not isinstance(deadline_at, (int, float)) or not isfinite(deadline_at)):
+            raise ValueError("deadline_at must be finite or None.")
         if type(remaining_evaluations) is not int or remaining_evaluations < 0:
             raise ValueError("remaining_evaluations must be a nonnegative integer.")
         if type(feedback_limit) is not int or not 1 <= feedback_limit <= 5:
@@ -102,13 +107,20 @@ class FeedbackCandidateSelector:
             return context
         if not checked_measured:
             return context
+        if deadline_at is not None and perf_counter() >= deadline_at:
+            context["status"] = "deadline_exhausted"
+            return context
         selection = self._selector.select(
-            known, measured_feedback=json.dumps(feedback, sort_keys=True, allow_nan=False))
+            known, measured_feedback=json.dumps(feedback, sort_keys=True, allow_nan=False),
+            deadline_at=deadline_at)
         context.update(selection=selection,
                        model_called=selection["model_called"],
                        model_calls=self.model_calls, remaining_calls=self.remaining_calls,
                        status=selection["status"])
         if selection["status"] != "selected":
+            return context
+        if deadline_at is not None and perf_counter() >= deadline_at:
+            context.update(status="deadline_exhausted", diagnostic="deadline_after_selection")
             return context
         try:
             current = self._known(read_current_known())

@@ -122,7 +122,11 @@ def validate_candidate_search_record(record):
     if _timestamp(record["created_at"]) < _timestamp(record["context"]["started_at"]):
         raise ValueError("Record predates the captured context.")
 
-    validate_candidate_selection_result(record["result"], record["search_space"])
+    if record["result"].get("schema_version") == "random-candidate-search/1.0":
+        from backend.evolution.random_candidate_search import validate_random_candidate_selection_result
+        validate_random_candidate_selection_result(record["result"], record["search_space"])
+    else:
+        validate_candidate_selection_result(record["result"], record["search_space"])
 
 
 def save_candidate_search_record(record, root):

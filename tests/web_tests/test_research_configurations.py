@@ -56,7 +56,7 @@ def upload_dataset(
         b"22,30000,Peshawar,0\n"
         b"31,48000,Islamabad,1\n"
         b"45,72000,Peshawar,0\n"
-        b"27,41000,Swat,1\n"
+        b"27,41000,Islamabad,1\n"
         b"52,83000,Islamabad,0\n"
         b"36,59000,Peshawar,1\n"
     )
@@ -244,6 +244,7 @@ def test_immutable_dataset_configuration_conflict():
     changed = configuration_payload(dataset_version_id)
 
     changed["target_column"] = "city"
+    changed["validation_fraction"] = 0.5
 
     changed["numeric_columns"] = [
         "age",
@@ -281,3 +282,108 @@ def test_foreign_dataset_version_is_hidden():
     assert response.status_code == 404
 
     assert response.json()["detail"] == ("Dataset version not found.")
+
+
+def test_rejects_target_with_singleton_classes():
+    register_and_login(
+        f"singleton-target-{uuid.uuid4()}@example.com"
+    )
+
+    project_id = create_project()
+
+    content = (
+        b"feature,target\n"
+        b"1,10.1\n"
+        b"2,10.2\n"
+        b"3,10.3\n"
+        b"4,10.4\n"
+        b"5,10.5\n"
+        b"6,10.6\n"
+    )
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/datasets",
+        data={"name": "Continuous Target"},
+        files={
+            "file": (
+                "continuous.csv",
+                io.BytesIO(content),
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 201
+
+    dataset_version_id = response.json()[
+        "latest_version"
+    ]["id"]
+
+    response = client.post(
+        (
+            f"/api/v1/projects/{project_id}"
+            "/research-configurations"
+        ),
+        json={
+            "dataset_version_id": dataset_version_id,
+            "task_type": "classification",
+            "target_column": "target",
+            "numeric_columns": ["feature"],
+            "categorical_columns": [],
+            "pipeline_specification": (
+                logistic_pipeline()
+            ),
+            "validation_fraction": 0.2,
+        },
+    )
+
+    assert response.status_code == 422
+
+    assert "classification" in (
+        response.json()["detail"].lower()
+    )
+
+    assert "Each class needs at least two rows" in response.json()["detail"]
+    bundle = client.get(
+        f"/api/v1/projects/{project_id}/research-configurations/{dataset_version_id}"
+    )
+    assert bundle.status_code == 404
+
+
+def test_rejects_split_too_small_to_include_every_class():
+    register_and_login(f"small-split-{uuid.uuid4()}@example.com")
+    project_id = create_project()
+    dataset_version_id = upload_dataset(project_id)
+    payload = configuration_payload(dataset_version_id)
+    payload["validation_fraction"] = 0.1
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/research-configurations",
+        json=payload,
+    )
+
+    assert response.status_code == 422
+    assert "Both partitions" in response.json()["detail"]
+    bundle = client.get(
+        f"/api/v1/projects/{project_id}/research-configurations/{dataset_version_id}"
+    )
+    assert bundle.status_code == 404
+
+
+def test_requires_explicit_target_selection():
+    register_and_login(f"explicit-target-{uuid.uuid4()}@example.com")
+    project_id = create_project()
+    dataset_version_id = upload_dataset(project_id)
+    payload = configuration_payload(dataset_version_id)
+    payload["target_column"] = ""
+
+    response = client.post(
+        f"/api/v1/projects/{project_id}/research-configurations",
+        json=payload,
+    )
+
+    assert response.status_code == 422
+    bundle = client.get(
+        f"/api/v1/projects/{project_id}/research-configurations/{dataset_version_id}"
+    )
+    assert bundle.status_code == 404

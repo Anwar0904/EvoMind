@@ -82,3 +82,96 @@ export type DatasetAnalysis = {
   quality: DatasetQualityProfile;
   columns: DatasetColumnProfile[];
 };
+
+
+export type DatasetMLConfiguration = {
+  id: string;
+  project_id: string;
+  dataset_version_id: string;
+  schema_version: string;
+  task_type: string;
+  target_column: string;
+  numeric_columns: string[];
+  categorical_columns: string[];
+  created_at: string;
+};
+
+export type PipelineVersion = {
+  id: string;
+  project_id: string;
+  dataset_version_id: string;
+  schema_version: string;
+  specification: Record<string, unknown>;
+  created_at: string;
+};
+
+export type EvaluationProtocol = {
+  id: string;
+  project_id: string;
+  dataset_version_id: string;
+  schema_version: string;
+  validation_fraction: number;
+  created_at: string;
+};
+
+export type ResearchConfigurationCreateResponse = {
+  ml_configuration: DatasetMLConfiguration;
+  pipeline_version: PipelineVersion;
+  evaluation_protocol: EvaluationProtocol;
+};
+
+export type ExperimentResourceLimits = {
+  timeout_seconds: number;
+  memory_limit_mb: number;
+  cpu_threads: number;
+};
+
+export type Experiment = {
+  id: string;
+  project_id: string;
+  dataset_version_id: string;
+  run_id: string;
+  pipeline_version_id: string;
+  evaluation_protocol_id: string;
+  schema_version: string;
+  random_seed: number;
+  resource_limits: ExperimentResourceLimits;
+  parent_experiment_ids: string[];
+  generation: number;
+  retry_of_experiment_id: string | null;
+  status: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};
+
+export type ExperimentValidationMetrics = {
+  accuracy: number;
+  f1_macro: number;
+};
+
+export type ExperimentTerminalError = {
+  code: string;
+  message: string;
+};
+
+export type ExperimentTerminalResult = {
+  schema_version: string;
+  experiment_id: string;
+  project_id: string;
+  run_id: string;
+  status: string;
+  finished_at: string;
+  duration_seconds: number;
+  validation_metrics: ExperimentValidationMetrics | null;
+  error: ExperimentTerminalError | null;
+};
+
+export type ExperimentResultEnvelope = {
+  experiment_id: string;
+  experiment_status: string;
+  job_status: string | null;
+  result_available: boolean;
+  result: ExperimentTerminalResult | null;
+  job_error: string | null;
+};

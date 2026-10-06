@@ -23,10 +23,13 @@ artifacts/
 logs/
 
 # Local datasets
-datasets/*
-!datasets/.gitkeep
+/datasets/*
+!/datasets/.gitkeep
 
 # dataset uploads
 
-datasets/uploads/
-datasets/
+/datasets/uploads/
+/datasets/
+
+# Local experiment execution results
+/experiments/results/

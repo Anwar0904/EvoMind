@@ -44,7 +44,15 @@ def create_project() -> str:
 
 
 def upload_dataset(project_id: str) -> str:
-    content = b"age,income,churn\n" b"22,30000,0\n" b"31,48000,1\n" b"45,72000,0\n"
+    content = (
+        b"age,income,churn\n"
+        b"22,30000,0\n"
+        b"31,48000,1\n"
+        b"45,72000,0\n"
+        b"27,41000,1\n"
+        b"52,83000,0\n"
+        b"36,59000,1\n"
+    )
 
     response = client.post(
         f"/api/v1/projects/{project_id}/datasets",

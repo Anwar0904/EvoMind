@@ -10,6 +10,7 @@ from backend.data.csv_ingestion import (
     load_classification_csv,
 )
 from backend.ml.validation import validate_pipeline
+from backend.evaluation.splitting import split_classification_data
 from backend.models.dataset import Dataset
 from backend.models.dataset_ml_configuration import (
     DatasetMLConfiguration,
@@ -130,6 +131,19 @@ def _validate_dataset_configuration(
             "Categorical columns must contain exactly "
             "the non-target features not selected as numeric."
         )
+
+    try:
+        split_classification_data(
+            converted.X,
+            converted.y,
+            validation_fraction=request.validation_fraction,
+            random_seed=42,
+        )
+    except ValueError as exc:
+        raise ValueError(
+            "Dataset target is not suitable for the requested "
+            f"classification validation split: {exc}"
+        ) from exc
 
     return (
         validated_numeric,

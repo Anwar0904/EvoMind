@@ -62,6 +62,9 @@ def upload_dataset(project_id: str) -> str:
                     b"22,30000,0\n"
                     b"31,48000,1\n"
                     b"45,72000,0\n"
+                    b"27,41000,1\n"
+                    b"52,83000,0\n"
+                    b"36,59000,1\n"
                 ),
                 "text/csv",
             )

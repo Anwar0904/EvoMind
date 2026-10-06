@@ -1,12 +1,13 @@
 # EvoMind AI Development
 
-## Day 11 Web/System Status
+## Current Web/System Status
 
 Day 11's classification evolution workflow is complete through persistence,
 research adapter, worker/retry/resume, authenticated APIs, and browser-verified
 progress and best-validation-pipeline UI. The research engine remains independently
-executable. The next Web/System stage is Day 12 — Agent Observability; product
-LLM-guided search and model promotion are not enabled by this milestone.
+executable. Day 12 adds read-only agent and research observability. The next
+Web/System stage is Day 13 — Model Registry; product LLM-guided search and model
+promotion are not enabled by the observability milestone.
 
 The earlier foundation snapshot and research milestones below retain their
 historical context; their test counts are not current full-suite totals.
@@ -2464,3 +2465,73 @@ require matching per-case files, summary, and resource counts. Source
 bytes and expected artifact inventories are checked for changes during
 reporting. This detects observed changes; it is not a filesystem lock,
 execution authentication, or protection against coordinated tampering.
+
+## Day 12 Web/System Agent Observability
+
+The Web/System platform now exposes recorded AI/search activity without
+duplicating research execution logic.
+
+```text
+Search Artifact
+→ Validation
+→ LLM Attribution
+→ Read-only Observability Projection
+→ Authenticated API
+→ Agent Activity UI
+```
+
+Observed search information includes guidance scheduling, compact/legacy feedback
+mode, proposal attempts, admitted and duplicate/failed proposals, evaluation
+outcomes, convergence, evaluated descendants, winner origin, and LLM ancestry.
+The UI does not display hidden model reasoning. Lineage is recorded provenance,
+not proof that LLM guidance caused improved performance. The evolution detail page
+fetches agent activity after terminal state and does not poll unavailable activity
+while a search is queued/running.
+
+A separate research-study observability path exposes bounded provider and study
+evidence:
+
+```text
+Study Ledger
+→ build_study_report()
+→ Read-only Study Projection
+→ Authenticated Research API
+→ Research Study UI
+```
+
+The study projection preserves recorded provider-call counts/durations, statuses,
+rejection reasons, proposal participation, winner ancestry, permanent reservations,
+known/unknown actual usage, saved-case accounting, and descriptive paired
+comparisons. The smaller Web response excludes raw calls, metadata blobs, arbitrary
+outcome evidence, paths, and secret configuration. Runtime describes the recorded
+initialization snapshot, not which model currently serves requests.
+
+Provider telemetry is intentionally not injected into ordinary evolution-run
+observability because normal search records and bounded study artifacts are
+different provenance domains. There is no second event log or provider registry.
+Study reporting performs no initialization, generation, fitting, retry, or resume.
+
+`LLM_GUIDANCE_STUDY_ROOT` defaults to
+`artifacts/evaluations/llm_guidance_development_v1`. The configured study root can
+validly be uninitialized. Missing study evidence is represented as unavailable
+rather than synthesized. `reserved_without_outcome` does not prove active work;
+reservations are never refunded. Missing scores are not imputed as zero.
+
+Day 12A–12D implement the projections, authenticated APIs, Agent Activity panel,
+and separate `/research/llm-guidance-study` page. Tests and browser checks use
+isolated validated guided/study fixtures; mutation-only browser evidence comes
+from a real completed platform run. Guided fixtures do not expand the platform's
+`mutation_only` launch contract. Research ledgers and immutable platform artifacts
+are not overwritten to create test evidence.
+
+Day 12E closes integration through the full Web/System suite, relevant research
+boundary tests, frontend lint/webpack production build, browser sanity, schema
+checks, and documentation. No database migration was required for Day 12.
+
+Closure verification passed: 158 Web/System tests; 79 research-boundary tests and
+43 subtests; full backend/script compilation; frontend lint and webpack production
+build; Alembic schema check; and diff checks. Browser sanity confirmed real
+mutation-only results, validated guided activity, the actual missing-manifest
+state, and an isolated valid study view. Refresh, terminal polling stop, and
+mobile layouts passed for both observability surfaces; source ledger bytes stayed
+unchanged.

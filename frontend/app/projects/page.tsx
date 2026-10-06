@@ -65,10 +65,16 @@ export default function ProjectsPage() {
               Projects
             </Link>
 
+            <Link href="/research/llm-guidance-study" className="transition hover:text-white">
+              Research Study
+            </Link>
+
             <span className="cursor-default text-slate-700">Models</span>
 
             <span className="cursor-default text-slate-700">Docs</span>
           </nav>
+
+          <Link href="/research/llm-guidance-study" className="text-xs text-violet-300 md:hidden">Research Study</Link>
 
           <Link
             href="/account"

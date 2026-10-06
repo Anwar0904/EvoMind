@@ -13,11 +13,16 @@ from backend.api.dependencies import (
 )
 from backend.database.dependencies import get_db
 from backend.models.user import User
+from backend.schemas.agent_observability import SearchAgentObservabilityResponse
 from backend.schemas.evolution import (
     EvolutionProgressResponse,
     EvolutionResultResponse,
     EvolutionRunCreate,
     EvolutionRunResponse,
+)
+from backend.services.agent_observability import (
+    AgentObservabilityError,
+    get_search_agent_observability,
 )
 from backend.services.evolution_results import (
     get_evolution_result,
@@ -228,4 +233,36 @@ def get_evolution_result_route(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/{evolution_run_id}/agent-observability",
+    response_model=SearchAgentObservabilityResponse,
+)
+def get_agent_observability_route(
+    project_id: uuid.UUID,
+    evolution_run_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _require_project(db, project_id=project_id, owner_id=current_user.id)
+
+    try:
+        return get_search_agent_observability(
+            db, project_id=project_id, evolution_run_id=evolution_run_id,
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc),
+        ) from exc
+    except AgentObservabilityError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        # A corrupt persisted record is an internal integrity error, not bad input.
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Stored search observability evidence is invalid.",
         ) from exc

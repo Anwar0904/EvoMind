@@ -6,8 +6,9 @@ import { useParams, useRouter } from "next/navigation";
 import MetricCard from "@/components/metric-card";
 import StatusBadge from "@/components/status-badge";
 import WorkflowHeader from "@/components/workflow-header";
+import AgentActivity from "@/components/agent-activity";
 import { BestPipeline, Fields, GenerationTrajectory, score, stopLabel } from "@/components/evolution-view";
-import { EvolutionApiError, EvolutionRun, EvolutionProgress, EvolutionResult, fetchEvolutionRun, fetchEvolutionProgress, fetchEvolutionResult } from "@/lib/api";
+import { EvolutionApiError, EvolutionRun, EvolutionProgress, EvolutionResult, SearchAgentObservability, fetchEvolutionRun, fetchEvolutionProgress, fetchEvolutionResult, fetchSearchAgentObservability } from "@/lib/api";
 
 type Snapshot = { run: EvolutionRun; progress: EvolutionProgress; result: EvolutionResult };
 export default function EvolutionDetailPage() {
@@ -16,9 +17,30 @@ export default function EvolutionDetailPage() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const [observability, setObservability] = useState<SearchAgentObservability | null>(null);
+  const [observabilityLoading, setObservabilityLoading] = useState(true);
+  const [observabilityError, setObservabilityError] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    async function loadObservability() {
+      setObservabilityLoading(true);
+      setObservability(null);
+      setObservabilityError(null);
+      try {
+        const activity = await fetchSearchAgentObservability(id, evolutionRunId, controller.signal);
+        if (!controller.signal.aborted) setObservability(activity);
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        if (cause instanceof EvolutionApiError && cause.status === 401) { router.replace("/login"); return; }
+        if (!(cause instanceof EvolutionApiError && cause.status === 404)) {
+          setObservabilityError(cause instanceof EvolutionApiError
+            ? "Unable to load recorded agent activity." : "Unable to connect to the observability API.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setObservabilityLoading(false);
+      }
+    }
     async function load() {
       try {
         const [run, progress, result] = await Promise.all([
@@ -29,6 +51,7 @@ export default function EvolutionDetailPage() {
         if (controller.signal.aborted) return;
         setSnapshot({ run, progress, result }); setError(null);
         if (["queued", "running"].includes(progress.status)) timer = setTimeout(load, 2000);
+        else if (["completed", "failed"].includes(progress.status)) await loadObservability();
       } catch (cause) {
         if (controller.signal.aborted) return;
         if (cause instanceof EvolutionApiError && cause.status === 401) { router.replace("/login"); return; }
@@ -63,6 +86,13 @@ export default function EvolutionDetailPage() {
           {result.generations.length === 0 ? <p className="text-sm leading-6 text-slate-400">{result.result_available ? "No generation summaries are available." : "Generation summaries appear when the terminal result is saved. Checkpoint counters are shown above."}</p> : <ol className="space-y-4">{result.generations.map(generation => <li key={generation.generation} className="ev-soft-panel p-5"><div className="mb-4 flex items-center justify-between gap-3"><h3 className="font-semibold">Generation {generation.generation}</h3><span className="text-sm text-violet-300">F1 Macro {score(generation.best_f1_macro)}</span></div><Fields values={{ Candidates: generation.candidate_count, Successful: generation.successful_count, Failed: generation.failed_count, Survivors: generation.survivor_count, "New Evaluations": generation.new_evaluations, "Total Evaluations": generation.total_evaluations }} /></li>)}</ol>}
         </section>
         {result.result_available && result.best_candidate ? <BestPipeline candidate={result.best_candidate} /> : <section className="ev-panel p-6"><h2 className="font-semibold">Best Validation Pipeline</h2><p className="mt-2 text-sm text-slate-400">{progress.status === "failed" ? "No terminal best-pipeline result was saved. Preserved checkpoint progress is shown above." : "The best validation pipeline will appear after the terminal search result is saved."}</p></section>}
+        {observability && observability.evolution_run_id === evolutionRunId ? <AgentActivity activity={observability} />
+          : <section className="ev-panel p-6" aria-live="polite"><h2 className="font-semibold">Agent Activity</h2>
+            {observabilityError ? <p role="alert" className="mt-2 text-sm text-rose-300">{observabilityError} <button onClick={() => setRetry(value => value + 1)} className="ml-2 underline">Retry</button></p>
+              : <p className="mt-2 text-sm text-slate-400">{["queued", "running"].includes(progress.status)
+                ? "Recorded agent activity will be available after the terminal search result is saved."
+                : observabilityLoading ? "Loading recorded agent activity…" : "No terminal agent activity record is available for this search."}</p>}
+          </section>}
         <section className="ev-panel p-6"><h2 className="mb-5 text-lg font-semibold">Run State &amp; Provenance</h2><Fields values={{ Strategy: run.strategy, "Job Status": progress.job_status, "Stop Reason": result.stop_reason ?? progress.stop_reason, "Execution Time": result.duration_seconds == null ? "—" : `${result.duration_seconds.toFixed(2)} seconds`, "Search ID": run.search_id, "Evolution Run ID": run.id, "Dataset Version ID": run.dataset_version_id, "Pipeline Version ID": run.pipeline_version_id, "Evaluation Protocol ID": run.evaluation_protocol_id, "Random Seed": run.random_seed, "Created At": new Date(run.created_at).toLocaleString(), "Search Time Budget": `${run.configuration.search_timeout_seconds} seconds` }} /></section>
         <Link className="inline-block text-sm text-violet-300" href={`/projects/${id}/evolution`}>← All evolution runs</Link>
       </>}

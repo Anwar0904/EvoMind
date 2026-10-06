@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     evolution_search_storage_path: str = "artifacts/evolution/searches"
     evolution_checkpoint_storage_path: str = "artifacts/evolution/checkpoints"
+    llm_guidance_study_root: str = "artifacts/evaluations/llm_guidance_development_v1"
 
     experiment_worker_poll_interval_seconds: float = 2.0
     experiment_worker_stale_after_seconds: int = 600

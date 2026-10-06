@@ -2072,21 +2072,118 @@ GitHub Actions CI
 - immutable generation checkpoints and terminal search records
 - evolution overview and progress UI
 - best validation pipeline visualization
+- read-only search and research-study observability projections
+- authenticated observability APIs
+- Agent Activity and Research Study interfaces
 
 ## Next
 
-- Agent Observability (Day 12)
-- agent events, proposal metadata, and guidance provenance
-- search influence and failure visibility
-- detailed candidate lineage inspection
-- model registry and model promotion
+- model registry and model promotion (Day 13)
 - final evaluation through the product workflow
 - reporting
 - deployment hardening
 
 These are future Web/System integrations; research-engine capabilities may already
-exist independently. Agent Observability does not imply that LLM-guided search
-has been enabled in the current product workflow.
+exist independently. Implemented Agent Observability does not imply that
+LLM-guided search has been enabled in the current product workflow.
+
+## Agent and Research Observability
+
+EvoMind exposes recorded AI/search activity through read-only projections over
+validated research artifacts.
+
+```text
+Evolution Search Artifacts
+        ↓
+Search Record Validation
+        ↓
+LLM Attribution
+        ↓
+Agent Observability Projection
+        ↓
+Authenticated REST API
+        ↓
+Agent Activity UI
+```
+
+Research-study evidence is handled separately:
+
+```text
+Study Ledger
+        ↓
+Study Report Validation
+        ↓
+Study Observability Projection
+        ↓
+Authenticated Research API
+        ↓
+Research Study UI
+```
+
+The two evidence domains are intentionally separate. Ordinary evolution runs
+expose LLM-enabled state, guidance scheduling, feedback format, proposal attempts
+and admission, evaluation outcomes, convergence, evaluated descendants, winner
+origin and ancestry, and recorded limitations. The projection uses the existing
+search-record validator and LLM attribution builder; it does not recreate lineage
+matching or execute research inline.
+
+Bounded study observability additionally exposes recorded provider-call counts
+and durations, provider statuses and rejection reasons, proposal accounting,
+fit and model-call accounting, and paired strategy comparisons. The research
+report retains provider response metadata where recorded; the smaller Web
+projection omits metadata blobs, raw call content, and arbitrary outcome evidence.
+Only allowlisted runtime fields from the initialization manifest are exposed.
+The runtime projection is bound to the manifest hash validated by the report.
+
+The Web/System layer does not reconstruct hidden model reasoning or create a
+parallel event log. Recorded research artifacts remain the source of truth.
+Day 12 adds no database schema or migration and does not enable LLM-guided launch
+controls, initialize a study, or register models.
+
+### Observability Integrity Rules
+
+- No hidden chain-of-thought or private reasoning is exposed.
+- No unrecorded agent motivations are inferred.
+- Missing evidence remains unavailable rather than being replaced with zeros.
+- LLM lineage represents provenance, not causal improvement.
+- Provider telemetry is shown only when it exists in research-study evidence.
+- Study reservations are not interpreted as currently running work.
+- Reserved resource budgets are not treated as refundable or remaining budgets.
+- Invalid or inconsistent stored artifacts stop projection instead of being
+  silently repaired.
+
+### Observability Interfaces
+
+Evolution-run observability:
+
+```text
+/projects/{project_id}/evolution/{evolution_run_id}
+```
+
+The evolution detail page includes Agent Activity containing recorded guidance,
+proposal outcomes, winner ancestry, and interpretation limitations. Mutation-only
+records explicitly state that LLM guidance was not used. Observability is fetched
+when the run becomes terminal; unavailable evidence does not start another polling
+loop. Refresh reloads persisted evidence.
+
+Research-study observability:
+
+```text
+/research/llm-guidance-study
+```
+
+The Research Study page displays validated study-level runtime provenance,
+resource accounting, provider activity, proposal evidence, dataset-batch state,
+and comparative development evidence. It reads once on load and refreshes only
+on navigation or explicit user refresh. Runtime provenance describes the snapshot
+recorded at initialization, not the provider's current model.
+
+`LLM_GUIDANCE_STUDY_ROOT` configures the study root, defaulting to
+`artifacts/evaluations/llm_guidance_development_v1`. The API accepts no root selector
+and exposes no filesystem paths. There is no database study registry. The normal
+development-study root may legitimately contain no initialized manifest; in that
+state, study evidence is reported as unavailable. Browser verification uses
+isolated validated fixtures and does not modify the development study ledger.
 
 ---
 

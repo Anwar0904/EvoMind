@@ -270,6 +270,74 @@ export type EvolutionResult = {
   error: string | null;
 };
 
+export type GuidanceSchedule = {
+  policy: string;
+  request_proposals: boolean;
+  max_proposals: number;
+  reason: string;
+  measured_count: number | null;
+  parent_count: number | null;
+  remaining_evaluations: number | null;
+  remaining_calls: number | null;
+  evaluation_cap: number | null;
+  reserved_descendant_evaluations: number | null;
+};
+
+export type AgentProposal = {
+  generation: number;
+  attempt_index: number;
+  parent_index: number;
+  proposal_status: string;
+  pipeline_id: string | null;
+  admitted: boolean;
+  error_type: string | null;
+  evaluation_status: string;
+  first_evaluated_generation: number | null;
+  evaluation_predates_proposal: boolean;
+  metrics: Record<string, number> | null;
+  converged: boolean | null;
+  evaluated_descendant_ids: string[];
+};
+
+export type GenerationAgentActivity = {
+  generation: number;
+  feedback_format: string;
+  guidance: GuidanceSchedule | null;
+  proposal_attempt_count: number;
+  proposed_count: number;
+  skipped_duplicate_count: number;
+  failed_count: number;
+  admitted_count: number;
+  new_evaluations: number;
+  total_evaluations: number;
+};
+
+export type WinnerAttribution = {
+  pipeline_id: string | null;
+  origin: Record<string, unknown> | null;
+  llm_ancestor_proposal_ids: string[];
+  metrics: Record<string, number> | null;
+  evaluation_recorded: boolean;
+};
+
+export type SearchAgentObservability = {
+  evolution_run_id: string;
+  search_id: string;
+  status: string;
+  llm_enabled: boolean;
+  scheduling_policy: string;
+  feedback_format: string;
+  completed_generations: number;
+  total_evaluations: number;
+  generations: GenerationAgentActivity[];
+  proposals: AgentProposal[];
+  winner: WinnerAttribution;
+  recorded_unique_evaluations: number;
+  evaluations_outside_completed_history: number;
+  provider_telemetry_available: boolean;
+  limitations: string[];
+};
+
 export class EvolutionApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -298,6 +366,8 @@ export const fetchEvolutionProgress = (projectId: string, runId: string, signal?
   evolutionRequest<EvolutionProgress>(projectId, `/${runId}/progress`, { signal });
 export const fetchEvolutionResult = (projectId: string, runId: string, signal?: AbortSignal) =>
   evolutionRequest<EvolutionResult>(projectId, `/${runId}/result`, { signal });
+export const fetchSearchAgentObservability = (projectId: string, runId: string, signal?: AbortSignal) =>
+  evolutionRequest<SearchAgentObservability>(projectId, `/${runId}/agent-observability`, { signal });
 
 export type EvolutionRunCreate = Pick<EvolutionRun,
   "dataset_version_id" | "pipeline_version_id" | "evaluation_protocol_id" | "strategy" | "random_seed"
@@ -309,3 +379,101 @@ export const createEvolutionRun = (projectId: string, request: EvolutionRunCreat
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   });
+
+export type StudyResourceAccounting = {
+  reserved_fits: number;
+  actual_fits: number | null;
+  recorded_case_fits: number;
+  reserved_calls: number;
+  actual_calls: number | null;
+  recorded_case_calls: number;
+};
+
+export type StudyBatch = StudyResourceAccounting & {
+  dataset: string;
+  status: string;
+  planned_cases: number;
+  saved_cases: number;
+  missing_cases: number;
+};
+
+export type StudyProposalSummary = {
+  attempts: number;
+  admitted: number;
+  admitted_completed: number;
+  admitted_failed: number;
+  admitted_without_recorded_evaluation: number;
+  admitted_completed_nonconverged: number;
+};
+
+export type StudyComparison = {
+  baseline: string;
+  usable: boolean;
+  excluded_reason: string | null;
+  missing_strategies: string[];
+  llm_minus_baseline: number | null;
+};
+
+export type StudyCaseObservability = {
+  dataset: string;
+  joint_seed: number;
+  scores: Record<string, number | null>;
+  comparisons: StudyComparison[];
+  actual_fits: number;
+  actual_provider_calls: number;
+  recorded_provider_seconds: number;
+  provider_status_counts: Record<string, number>;
+  rejection_reason_counts: Record<string, number>;
+  proposal_counts: StudyProposalSummary;
+  winner_pipeline_id: string | null;
+  winner_llm_ancestor_proposal_ids: string[];
+  limitations: string[];
+};
+
+export type StudyComparisonSummary = {
+  dataset: string;
+  baseline: string;
+  planned_runs: number;
+  paired_runs: number;
+  excluded_runs: number;
+  excluded_reason_counts: Record<string, number>;
+  mean_llm_minus_baseline: number | null;
+  sample_std_delta: number | null;
+  llm_wins: number;
+  baseline_wins: number;
+  ties: number;
+  practical_reference: number;
+};
+
+export type StudyRuntime = {
+  provider: string | null;
+  model_requested: string | null;
+  model_identity_status: string | null;
+  model_name: string | null;
+  model_digest: string | null;
+  timeout_seconds: number | null;
+  schema_enforcement: string | null;
+};
+
+export type LLMGuidanceStudyObservability = {
+  schema_version: string;
+  study_id: string;
+  runtime: StudyRuntime;
+  resources: StudyResourceAccounting;
+  batches: StudyBatch[];
+  cases: StudyCaseObservability[];
+  summaries: StudyComparisonSummary[];
+  limitations: string[];
+};
+
+export class StudyApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export async function fetchLLMGuidanceStudyObservability(signal?: AbortSignal): Promise<LLMGuidanceStudyObservability> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/research/llm-guidance-study/observability`, {
+    credentials: "include", cache: "no-store", signal,
+  });
+  if (!response.ok) throw new StudyApiError(response.status, "Unable to load recorded study evidence.");
+  return response.json();
+}

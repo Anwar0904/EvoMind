@@ -1679,3 +1679,81 @@ The default stale threshold is 3900 seconds, exceeding the maximum permitted
 search timeout of 3600 seconds. The entrypoint rejects unsafe thresholds.
 Checkpoint resume verifies exact identity, configuration, environment, and
 resolved development-data fingerprint. Terminal reuse avoids fresh evaluations.
+
+## Agent Observability
+
+```http
+GET /api/v1/projects/{project_id}/evolution-runs/{evolution_run_id}/agent-observability
+```
+
+Requires authentication and project ownership. Cross-owner and cross-project
+resources are hidden with `404`.
+
+The response includes evolution-run and search identities, run status,
+LLM-enabled state, scheduling policy, feedback format, generation/evaluation
+counters, per-generation guidance and proposal counts, recorded proposals and
+admission/evaluation outcomes, winner attribution, and interpretation limitations.
+Proposal fields include sanitized error type, convergence, first evaluation
+generation, and evaluated descendant IDs. Winner attribution includes pipeline
+identity, recorded origin, measured metrics, and LLM ancestor proposal IDs.
+
+Provider telemetry is not fabricated for ordinary evolution-search records:
+`provider_telemetry_available` is `false`. Mutation-only records have no recorded
+LLM proposal activity. Missing evaluations remain nullable or explicitly
+`not_recorded`; ancestry is provenance, not evidence of causal improvement.
+
+```text
+200  Valid terminal observability evidence
+401  Authentication required
+404  Project, evolution run, or terminal search evidence unavailable
+500  Stored observability evidence is invalid or inconsistent
+```
+
+The endpoint invokes the read-only projection over a validated terminal search
+record. It performs no generation, fitting, retry, resume, or provider calls.
+Queued/running searches may return `404` because terminal evidence is not yet saved.
+
+## LLM Guidance Study Observability
+
+```http
+GET /api/v1/research/llm-guidance-study/observability
+```
+
+Requires authentication. This is repository-level research evidence and is not
+scoped to a project database row.
+
+The endpoint reads the configured frozen study ledger through
+`build_study_report()`. Its response contains:
+
+- study identity and schema version
+- allowlisted provider/model runtime provenance recorded at initialization
+- reserved, outcome-reported actual, and recorded-case fit/model-call accounting
+- dataset-batch statuses and planned/saved/missing case counts
+- saved cases with scores, paired comparisons, provider-call counts and durations
+- provider-status and rejection-reason summaries
+- proposal accounting and winner pipeline/LLM ancestor identities
+- paired comparative summaries and interpretation limitations
+
+Missing cases are omitted from detailed case projections but remain represented
+in batch accounting and comparative exclusions. Unknown actual usage and missing
+scores/deltas remain `null`. Batch statuses remain literal, including
+`not_started`, `reserved_without_outcome`, `completed`, `failed`, and `inconclusive`.
+Reservations are never refunded; reserved-minus-actual is not a remaining budget.
+
+```text
+200  Valid study evidence
+401  Authentication required
+404  Configured study ledger is not initialized
+500  Stored study evidence is invalid or inconsistent
+```
+
+`LLM_GUIDANCE_STUDY_ROOT` defaults to
+`artifacts/evaluations/llm_guidance_development_v1`. Clients cannot select arbitrary
+ledger roots. The response excludes filesystem paths, prompts, raw provider
+responses, credentials, arbitrary outcome evidence, and metadata blobs retained
+only in the research report.
+
+The endpoint performs no initialization, generation, fitting, retry, resume, or
+provider calls. Invalid stored evidence produces a generic integrity error rather
+than leaking artifact contents or paths. Runtime provenance is checked against
+the manifest validated by the report builder.

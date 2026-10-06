@@ -6,6 +6,7 @@ from backend.api.routes.experiments import router as experiments_router
 from backend.api.routes.evolution import router as evolution_router
 from backend.api.routes.health import router as health_router
 from backend.api.routes.projects import router as project_router
+from backend.api.routes.research import router as research_router
 from backend.api.routes.research_configurations import (
     router as research_configurations_router,
 )
@@ -39,3 +40,4 @@ api_router.include_router(
     tags=["Research Configurations"],
 )
 api_router.include_router(evolution_router, tags=["Evolution"])
+api_router.include_router(research_router)

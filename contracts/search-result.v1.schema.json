@@ -1538,6 +1538,11 @@
               },
               "guidance_schedule": {
                 "type": "object"
+              },
+              "llm_feedback_format": {
+                "enum": [
+                  "compact"
+                ]
               }
             }
           },
@@ -1565,6 +1570,11 @@
         "llm_scheduling": {
           "enum": [
             "after_measured_feedback"
+          ]
+        },
+        "llm_feedback_format": {
+          "enum": [
+            "compact"
           ]
         }
       }

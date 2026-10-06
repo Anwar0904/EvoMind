@@ -46,6 +46,7 @@ def run_population_search(
     assessment_store: LocalMemoryStore | None = None,
     search_space: dict | None = None,
     llm_scheduling: str = "legacy",
+    llm_feedback_format: str = "legacy",
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
 
@@ -56,6 +57,13 @@ def run_population_search(
         raise ValueError("Unknown LLM scheduling policy.")
     if llm_scheduling != "legacy" and llm_client is None:
         raise ValueError("Measured-feedback scheduling requires an LLM client.")
+    if (
+        not isinstance(llm_feedback_format, str)
+        or llm_feedback_format not in {"legacy", "compact"}
+    ):
+        raise ValueError("Unknown LLM feedback format.")
+    if llm_feedback_format != "legacy" and llm_client is None:
+        raise ValueError("Compact feedback requires an LLM client.")
     if on_checkpoint is not None and not callable(on_checkpoint):
         raise ValueError("on_checkpoint must be callable or None.")
     if (
@@ -237,7 +245,17 @@ def run_population_search(
             if request_llm:
                 proposal_options["max_attempts"] = guidance_schedule["max_proposals"]
         if request_llm:
-            previous = build_llm_feedback(list(measured.values()), list(failed.values()))
+            if llm_feedback_format == "compact":
+                from backend.evolution.compact_feedback import build_compact_llm_feedback
+
+                previous = build_compact_llm_feedback(
+                    list(measured.values()), list(failed.values()),
+                )
+                proposal_options["feedback_format"] = "compact"
+            else:
+                previous = build_llm_feedback(
+                    list(measured.values()), list(failed.values()),
+                )
             proposal_objective = " ".join((
                 objective,
                 "Recent evaluation results:",
@@ -366,6 +384,10 @@ def run_population_search(
             "parents": deepcopy(parents),
             "llm_attempts": deepcopy(llm_attempts),
             **(
+                {} if llm_feedback_format == "legacy"
+                else {"llm_feedback_format": llm_feedback_format}
+            ),
+            **(
                 {} if guidance_schedule is None
                 else {"guidance_schedule": deepcopy(guidance_schedule)}
             ),
@@ -387,6 +409,10 @@ def run_population_search(
                 **(
                     {} if llm_scheduling == "legacy"
                     else {"llm_scheduling": llm_scheduling}
+                ),
+                **(
+                    {} if llm_feedback_format == "legacy"
+                    else {"llm_feedback_format": llm_feedback_format}
                 ),
                 "completed_generations": generation,
                 "history": history,
@@ -423,6 +449,10 @@ def run_population_search(
         **(
             {} if llm_scheduling == "legacy"
             else {"llm_scheduling": llm_scheduling}
+        ),
+        **(
+            {} if llm_feedback_format == "legacy"
+            else {"llm_feedback_format": llm_feedback_format}
         ),
         "best_pipeline": deepcopy(survivors[0]["pipeline"]),
         "survivors": deepcopy(survivors),

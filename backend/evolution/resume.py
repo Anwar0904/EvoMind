@@ -27,6 +27,7 @@ OPTIONAL_SETTINGS = {
     "search_timeout_seconds": None,
     "search_space": None,
     "llm_scheduling": "legacy",
+    "llm_feedback_format": "legacy",
 }
 
 
@@ -62,6 +63,8 @@ def prepare_search_resume(
         ):
             raise ValueError(f"Resume setting does not match checkpoint: {name}")
 
+    if saved.get("llm_feedback_format", "legacy") != "legacy":
+        raise ValueError("Compact-feedback LLM checkpoint resume is not supported yet.")
     if saved.get("llm_scheduling", "legacy") != "legacy":
         raise ValueError("Measured-feedback LLM checkpoint resume is not supported yet.")
     if saved.get("llm_enabled", False):

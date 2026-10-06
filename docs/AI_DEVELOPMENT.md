@@ -2279,3 +2279,188 @@ The Web/System browser verification completed three generations and six
 evaluations with validation F1 Macro `0.7333` and Accuracy `0.7500`. This proves
 workflow execution and accounting, not comparative research improvement, an LLM
 advantage, final held-out performance, or model promotion. It made no LLM calls.
+
+## Compact measured feedback
+
+LLM-guided CSV search and benchmark commands support the explicit option
+`--llm-feedback-format compact`. The default remains `legacy`.
+
+Feedback format and proposal scheduling are separate controls. Combine
+`--llm-scheduling after_measured_feedback` with
+`--llm-feedback-format compact` to request proposals after measurements
+are available and send those measurements in compact form.
+
+Compact feedback stores selected pipeline configurations once and
+references them by configuration identity. It preserves measured scores,
+convergence status, best-converged selection, recent evidence, and total
+measurement and failure counts. Shared fixed settings are stored once
+when selected configurations share them.
+
+Failure summaries omit raw messages and retain recognized error types.
+An observed convergence warning for unscaled logistic regression may
+produce a suggestion to consider standard scaling. This suggestion does
+not guarantee improvement or change candidate eligibility.
+
+Novelty checks still exclude the full known configuration set through
+the response schema. Compact feedback reduces repeated prompt text in
+the controlled regression fixture, but does not guarantee fewer provider
+tokens, lower latency, or better search results. Providers may also
+serialize the full response schema, so this option does not impose a
+complete context-size bound.
+
+Compact format is recorded in search controls, results, generation
+history, and checkpoint state. Validators check consistency between
+these fields; this is not cryptographic authentication of execution.
+Resuming compact-feedback LLM checkpoints remains unsupported.
+
+Regression coverage checks evidence preservation, prompt forwarding,
+full-set novelty exclusions, invalid controls, record and checkpoint
+consistency, and real-fit CSV final-input verification. These checks
+establish integration behavior, not an LLM performance advantage.
+
+## Request-schema rejection details
+
+GridBoundedBenchmarkClient adds request_schema_diagnostics when a
+provider response fails the request-specific schema after pipeline and
+grid-membership validation.
+
+The diagnostic records up to five top-level validation errors with
+constraint keywords and sanitized instance paths. A truncation flag
+indicates additional errors. It omits raw response values, schema values,
+validation messages, and unknown property names.
+
+A failed not/enum exclusion matching the proposal is classified as
+excluded_known_configuration. Other failures are classified as
+schema_constraint. This distinguishes a repeated known configuration
+from other request constraints without weakening novelty checks.
+
+Details describe the validator errors encountered; they are not a
+complete explanation of nested anyOf or oneOf branch failures.
+Earlier response hashes cannot reconstruct missing diagnostics.
+
+Acceptance rules, numeric canonicalization, preflight exhaustion checks,
+provider-call caps, and timeouts remain unchanged. Successful calls and
+provider failures do not receive request-schema diagnostics.
+
+Regression tests cover exclusions in both grid modes, equivalent numeric
+duplicates, parameter paths, sensitive-content omission, bounded output,
+and unchanged success and provider-failure behavior.
+
+## Compact known-configuration context
+
+Compact-feedback proposals include compact_known_configurations_v1:
+a prompt view of up to 20 recent configurations supplied to the novelty
+wrapper. This set can include evaluated, failed, and pending candidates.
+
+When configurations share fixed settings, those settings appear once.
+Each entry supplies its model and numeric scaler. Otherwise an entry
+contains the full pipeline. Known, shown, and omitted counts are recorded.
+
+Instructions explain that changing numeric spelling or JSON key order
+does not create a new configuration, and that the model must return a
+complete pipeline rather than the compact representation.
+
+The response schema still excludes the full known set, including entries
+omitted from the prompt view. Duplicate proposals remain rejected.
+Provider-call caps and timeouts remain enforced; no automatic retry is
+introduced. Legacy feedback behavior remains unchanged.
+
+The additional context can increase prompt length. The 20-entry limit
+does not impose a token bound on the full provider request or schema.
+No reduction in duplicate proposals, latency, or search cost is claimed
+without live experimental evidence.
+
+This prompt revision must be distinguished from earlier compact-feedback
+pilots using code provenance and submitted-prompt hashes.
+
+Regression coverage checks configuration reconstruction, recent ordering,
+omission counts, independent snapshots, invalid inputs, full exclusions,
+timeout forwarding, and duplicate rejection with an exhausted call cap.
+
+## Persistent development-study accounting
+
+The optional benchmark controls --study-ledger and --study-batch connect
+a run to a previously initialized finite study plan. Both controls must
+be supplied together. A batch runs exactly one declared dataset with
+the frozen seeds, provider settings, search controls, and resource caps.
+
+scripts.initialize_llm_guidance_study initializes the current protocol:
+iris, wine, and breast_cancer; joint seeds 101, 103, 107, 109, and 113;
+16 candidate fits per strategy and two provider calls per guided case.
+Each dataset batch reserves up to 240 fits and 10 generation calls.
+The complete matrix reserves up to 720 fits and 30 generation calls.
+
+Initialization requires a clean committed checkout, the context-amended
+protocol, and the retained verified synthetic readiness receipt. It
+records code/dependency provenance, Ollama identity and runtime metadata,
+dataset fingerprints, development/validation/reserved partition evidence,
+and shared search-space identity. Metadata requests and data preparation
+perform no generation or model fits. The initializer rejects existing
+planned case files in the normal benchmark artifact directory.
+
+Before reserving a batch, the runner checks its frozen controls,
+provenance, protocol/readiness hashes, provider runtime, and dataset
+evidence. An existing reservation or outcome blocks batch execution.
+Exclusive file creation allows only one concurrent claimant for a batch.
+The provider identity/configuration/environment snapshot is checked again
+before the underlying runner begins its search.
+
+Reservations permanently consume the full planned batch caps. Completed
+outcomes record actual counts separately, without refunding unused budget.
+Failures and interruptions preserve the claim; actual consumption may
+remain unknown. A hard interruption may leave only a started reservation.
+Do not remove that claim or automatically rerun the batch.
+
+Completed case files and the summary are saved beneath the ledger's
+results directory. Failed runs retain any previously saved case files.
+Recovery requires inspection and a documented protocol amendment; this
+implementation does not resume partially executed dataset batches.
+
+The ledger relies on retained, unmodified local files and use of the
+configured runner. Deleting/copying the ledger, using a different root,
+or running the ordinary benchmark command outside it can bypass this
+accounting scope. It is not a global or tamper-proof execution service.
+Hashes identify evidence; they do not authenticate user-edited files.
+
+The optional Qwen tokenizer audit is separate from the search runtime.
+OpenAI and Anthropic token audits remain future provider-specific work.
+Portable Python file operations are used; hardware performance and exact
+experiment reproducibility are not guaranteed across machines.
+
+## Read-only development-study outcome reporting
+
+After initialization, report the retained ledger with:
+
+    python -m scripts.report_llm_guidance_study --ledger-root artifacts/evaluations/llm_guidance_development_v1 --output artifacts/evaluations/study_reports/development_v1_snapshot.json
+
+The output must be outside the source ledger and must not already exist.
+Use a new output filename for each snapshot. Reporting performs no provider
+requests, model fits, initialization, retry, or resume.
+
+Every planned dataset/seed remains visible, including unstarted batches,
+reservations without outcomes, and cases missing from failed batches.
+A reservation without an outcome does not establish that execution is
+still running. Completed case files from partial batches are included
+and explicitly labelled with the batch status.
+
+Missing champions remain missing scores. Dataset comparisons show every
+planned seed, usable/excluded counts and reasons, paired differences,
+mean, sample standard deviation, and exact wins/ties/losses. The 0.005
+practical reference is not an automatic acceptance or significance rule.
+
+Permanent reserved caps, outcome-reported actual usage, and usage visible
+in saved case files are separate. Unknown actual usage remains null;
+recorded case counts may omit interrupted work and never refund budgets.
+
+Case reports retain provider statuses, rejection reasons, available
+response metadata, recorded call durations, and proposal participation.
+Nonconvergence counts describe admitted completed LLM proposals.
+The existing attribution validator supplies winner origin, LLM roots,
+evaluated descendants, and work outside completed history. Ancestry is
+descriptive provenance rather than evidence of causal benefit.
+
+Inconsistent or malformed artifacts stop reporting. Completed outcomes
+require matching per-case files, summary, and resource counts. Source
+bytes and expected artifact inventories are checked for changes during
+reporting. This detects observed changes; it is not a filesystem lock,
+execution authentication, or protection against coordinated tampering.

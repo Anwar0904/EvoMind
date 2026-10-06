@@ -13,7 +13,9 @@ The API is responsible for product-facing operations such as:
 - secure access control
 - integration with the EvoMind research engine
 - asynchronous experiment and evolution workflows
-- future agent observability, model registry, and reporting workflows
+- read-only agent and research-study observability
+- verified model registration and retirement
+- future reporting workflows
 
 The API must not expose undocumented research-engine internals.
 
@@ -941,6 +943,7 @@ Research configuration, experiment, and evolution APIs are implemented under own
 /api/v1/projects/{project_id}/research-configurations
 /api/v1/projects/{project_id}/experiments
 /api/v1/projects/{project_id}/evolution-runs
+/api/v1/projects/{project_id}/model-registry
 ```
 
 The following API groups remain future Web/System integrations:
@@ -948,7 +951,6 @@ The following API groups remain future Web/System integrations:
 ```text
 /api/v1/jobs
 /api/v1/agents
-/api/v1/models
 /api/v1/reports
 ```
 
@@ -1757,3 +1759,84 @@ The endpoint performs no initialization, generation, fitting, retry, resume, or
 provider calls. Invalid stored evidence produces a generic integrity error rather
 than leaking artifact contents or paths. Runtime provenance is checked against
 the manifest validated by the report builder.
+
+
+## Model Registry
+
+All model-registry endpoints require cookie authentication and project ownership.
+Unauthenticated requests return `401`; foreign-owned or unavailable project/model
+resources return `404`. UUID/request validation failures return `422`.
+
+### Register Verified Model
+
+```http
+POST /api/v1/projects/{project_id}/model-registry/register
+```
+
+Request:
+
+```json
+{"evolution_run_id": "uuid"}
+```
+
+Verifies existing research evidence and creates or returns its registry entry.
+Registration does not train a pipeline, execute final evaluation, create a fitted
+artifact, deserialize a model, or deploy it.
+
+| Status | Meaning |
+| --- | --- |
+| `201` | Registered model returned, including idempotent retries |
+| `401` | Authentication required |
+| `404` | Project or evolution run unavailable |
+| `409` | Required verified final-model evidence unavailable, or source run incomplete |
+| `500` | Persisted evidence invalid, inconsistent, or conflicting |
+
+The current implementation returns `201` for both first and repeated registration,
+including when the existing entry is retired. Retirement is not reversed.
+A completed validation-only run can legitimately return `409`.
+
+### List Registered Models
+
+```http
+GET /api/v1/projects/{project_id}/model-registry
+```
+
+Returns `200` with an array of project-owned registered and retired entries,
+ordered by newest registration time and then ID. An empty registry returns `[]`.
+
+### Get Registered Model
+
+```http
+GET /api/v1/projects/{project_id}/model-registry/{registered_model_id}
+```
+
+Returns `200` with one project-owned entry. Cross-project access returns `404`.
+`registered_model_id` is the registry row ID, distinct from the research `model_id`.
+
+### Retire Registered Model
+
+```http
+POST /api/v1/projects/{project_id}/model-registry/{registered_model_id}/retire
+```
+
+No request body is required. Returns `200` with the retired entry. Retirement is
+idempotent: repeated requests preserve `retired_at`, fitted artifacts, and provenance.
+
+### RegisteredModelResponse
+
+All four operations return this same entry shape (list returns an array):
+
+- UUID fields: `id`, `project_id`, `dataset_version_id`, `evolution_run_id`,
+  `search_id`, `model_id`.
+- Identity/provenance strings: `schema_version`, `pipeline_id`, `pipeline_sha256`,
+  `model_manifest_sha256`, `source_search_sha256`, `source_final_sha256`,
+  `test_protocol_id`.
+- Separate metric objects: `validation_metrics` and `final_test_metrics`, including
+  recorded `f1_macro` and `accuracy`. Validation is development/search-selection
+  evidence; final-test metrics describe the reserved held-out evaluation.
+- Lifecycle: `status` (`registered` or `retired`).
+- ISO datetime fields: `model_link_created_at`, `final_evaluation_created_at`,
+  `created_at`, `updated_at`, and nullable `retired_at`.
+
+No artifact paths or model binaries are exposed. Registration does not establish
+deployment, production approval, causal LLM benefit, or scientific generalization.

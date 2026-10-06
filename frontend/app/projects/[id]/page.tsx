@@ -251,6 +251,12 @@ export default function ProjectDetailPage() {
           </div>
         )}
 
+        <nav aria-label="Project navigation" className="mt-8 flex flex-wrap gap-5 text-sm text-violet-300">
+          <Link href={`/projects/${params.id}/datasets`}>Datasets</Link>
+          <Link href={`/projects/${params.id}/evolution`}>Evolution</Link>
+          <Link href={`/projects/${params.id}/models`}>Model Registry</Link>
+        </nav>
+
         <div className="mt-8 grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
           <form onSubmit={handleSave} className="ev-panel p-6 sm:p-8">
             <div className="border-b border-white/[0.06] pb-5">

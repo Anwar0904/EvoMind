@@ -9,6 +9,7 @@ from backend.models.evaluation_protocol import EvaluationProtocol
 from backend.models.pipeline_version import PipelineVersion
 from backend.models.evolution_job import EvolutionJob
 from backend.models.evolution_run import EvolutionRun
+from backend.models.registered_model import RegisteredModel
 
 __all__ = [
     "Project",
@@ -22,4 +23,5 @@ __all__ = [
     "PipelineVersion",
     "EvolutionJob",
     "EvolutionRun",
+    "RegisteredModel",
 ]

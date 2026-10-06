@@ -5,9 +5,10 @@
 Day 11's classification evolution workflow is complete through persistence,
 research adapter, worker/retry/resume, authenticated APIs, and browser-verified
 progress and best-validation-pipeline UI. The research engine remains independently
-executable. Day 12 adds read-only agent and research observability. The next
-Web/System stage is Day 13 — Model Registry; product LLM-guided search and model
-promotion are not enabled by the observability milestone.
+executable. Day 12 adds read-only agent and research observability. Day 13 adds
+verified model registry persistence, service, API, and UI. Product LLM-guided
+search, inline final evaluation, and deployment remain outside these milestones.
+The next Web/System stage is Day 14 — Reporting + Main Dashboard.
 
 The earlier foundation snapshot and research milestones below retain their
 historical context; their test counts are not current full-suite totals.
@@ -2535,3 +2536,64 @@ mutation-only results, validated guided activity, the actual missing-manifest
 state, and an isolated valid study view. Refresh, terminal polling stop, and
 mobile layouts passed for both observability surfaces; source ledger bytes stayed
 unchanged.
+
+
+## Day 13 Web/System Model Registry
+
+The Web/System layer now includes a persistent model registry.
+
+```text
+Verified Search Record
+        +
+Verified Final Evaluation
+        +
+Verified Fitted Model Artifact
+        +
+Verified Model Link
+        ↓
+Registration Service
+        ↓
+RegisteredModel
+        ↓
+Authenticated Registry API
+        ↓
+Model Registry UI
+```
+
+Integrity properties:
+
+- Research model-link contracts were not modified.
+- Registration is verification-only, without model deserialization, training,
+  final evaluation, artifact creation, or deployment.
+- Registration retries are idempotent; conflicting persisted evidence is rejected.
+- Validation and final-test metrics remain separate.
+- Retired registry entries preserve artifact provenance.
+- Registration does not imply deployment or scientific generalization.
+
+A normal Web evolution run may legitimately be non-registrable when verified
+final-model evidence has not been created by the research workflow. The UI shows
+this expected `409` as unavailable evidence rather than a generic failure or an
+assertion that a validation winner is ready to register.
+
+Day 13A implements metadata persistence and migration `106de7888c18`; 13B verifies
+existing research evidence; 13C exposes four authenticated project-scoped endpoints;
+13D adds project registry records and evolution-detail lifecycle state. Day 13E
+closes compilation, full Web/System regression, relevant research boundary tests,
+frontend lint/webpack build, browser sanity, schema checks, and documentation.
+No further migration is introduced after 13A.
+
+
+Day 13E closure verification passed: 276 Web/System tests; 39 model-storage,
+model-link, final-model, final-record, final-evaluation, and CSV final-evaluation
+tests plus 28 subtests; backend/script compilation; frontend lint and webpack
+production build; Alembic current/head/schema checks; and diff checks.
+The current revision and sole head remain `106de7888c18`.
+
+Final browser sanity verified project navigation, truthful empty state, separated
+validation/final-test metrics, registered/retired/not-registered evolution state,
+the real validation-only run's expected `409`, and retained retired provenance
+after refresh. Desktop and mobile layouts passed. Successful registration and
+retirement used isolated verified research artifacts through the real registry
+API; only the compact fixture's evolution-result display used a controlled
+response, because it lacks Web generation-summary fields. These fixtures do not
+establish a new product final-evaluation execution path or a performance claim.

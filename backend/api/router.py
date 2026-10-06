@@ -5,6 +5,7 @@ from backend.api.routes.datasets import router as datasets_router
 from backend.api.routes.experiments import router as experiments_router
 from backend.api.routes.evolution import router as evolution_router
 from backend.api.routes.health import router as health_router
+from backend.api.routes.model_registry import router as model_registry_router
 from backend.api.routes.projects import router as project_router
 from backend.api.routes.research import router as research_router
 from backend.api.routes.research_configurations import (
@@ -41,3 +42,4 @@ api_router.include_router(
 )
 api_router.include_router(evolution_router, tags=["Evolution"])
 api_router.include_router(research_router)
+api_router.include_router(model_registry_router)

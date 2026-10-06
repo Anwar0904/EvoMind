@@ -15,6 +15,10 @@ class Settings(BaseSettings):
 
     experiment_result_storage_path: str = "experiments/results"
 
+    model_artifact_storage_path: str = "artifacts/models"
+    final_evaluation_storage_path: str = "artifacts/evaluations/final"
+    model_link_storage_path: str = "artifacts/models/links"
+
     evolution_search_storage_path: str = "artifacts/evolution/searches"
     evolution_checkpoint_storage_path: str = "artifacts/evolution/checkpoints"
     llm_guidance_study_root: str = "artifacts/evaluations/llm_guidance_development_v1"

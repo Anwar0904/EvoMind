@@ -333,6 +333,7 @@ Current application areas include:
         │       └── configure
         ├── experiments
         │   └── [experimentId]
+        ├── models
         └── evolution
             └── [evolutionRunId]
 ```
@@ -364,7 +365,8 @@ backend/api/
     ├── projects.py
     ├── research_configurations.py
     ├── experiments.py
-    └── evolution.py
+    ├── evolution.py
+    └── model_registry.py
 ```
 
 The API layer should remain thin.
@@ -448,7 +450,7 @@ User
   └── Projects
 ```
 
-A project contains datasets, research configurations, experiments, and evolution runs. Model registry and reporting are future Web/System integrations.
+A project contains datasets, research configurations, experiments, evolution runs, and registered model metadata. Reporting remains a future Web/System integration.
 
 ---
 
@@ -2075,10 +2077,10 @@ GitHub Actions CI
 - read-only search and research-study observability projections
 - authenticated observability APIs
 - Agent Activity and Research Study interfaces
+- verified model registry persistence, service, authenticated API, and UI (Day 13)
 
 ## Next
 
-- model registry and model promotion (Day 13)
 - final evaluation through the product workflow
 - reporting
 - deployment hardening
@@ -2224,3 +2226,75 @@ Integration works
 Chat discussions, plans, prompts, and architectural ideas are not evidence that a feature exists.
 
 Documentation should describe the actual repository state and explicitly label future architecture as planned.
+
+
+## Model Registry Architecture
+
+EvoMind distinguishes between a development-search winner, final evaluation,
+registered model, deployment, and retirement.
+
+```text
+Best Validation Pipeline
+        ↓
+Independent Final Evaluation
+        ↓
+Fitted Model Artifact
+        ↓
+Verified Model Link
+        ↓
+RegisteredModel
+```
+
+A registered model is not created directly from an evolution winner.
+Registration requires already-existing, verifiable research evidence:
+
+- immutable evolution search record
+- final-evaluation record linked to that search
+- fitted model artifact
+- verified model-link record
+- matching dataset, search, and evolution-run identities
+
+The Web/System layer performs verification and indexing only. Registration does
+not train a model, run final evaluation, create an artifact, or deserialize a model.
+Existing research validators verify the evidence before metadata is indexed;
+missing evidence yields `409`, and invalid or inconsistent evidence yields `500`.
+Retries verify the evidence again and return the same resource, preserving retirement.
+Conflicting evidence is rejected rather than silently replacing a registry entry.
+
+### Registry Persistence
+
+Research artifacts remain the source of truth. PostgreSQL stores queryable
+registry metadata: project, dataset version, source evolution run, search ID,
+model ID, pipeline ID, separate validation and final-test metrics, test protocol,
+provenance hashes, lifecycle status, and timestamps. The database does not store
+serialized model binaries or filesystem paths.
+
+`pipeline_id` identifies the logical pipeline configuration; `pipeline_sha256`
+identifies its fitted payload. Manifest and source search/final-evaluation hashes
+retain their separate provenance domains. Unique evolution-run, search, and model
+identities prevent duplicate registrations.
+
+Migration `106de7888c18` adds `registered_models` above `faa646ec7315`.
+Day 13B–13E introduce no further migration.
+
+Configured artifact roots are `EVOLUTION_SEARCH_STORAGE_PATH`,
+`FINAL_EVALUATION_STORAGE_PATH`, `MODEL_ARTIFACT_STORAGE_PATH`, and
+`MODEL_LINK_STORAGE_PATH`. These server-side paths are not returned by the API.
+
+### Registry Lifecycle
+
+Current Web/System registry states are `registered` and `retired`.
+Retirement is idempotent and non-destructive. It does not delete fitted artifacts,
+final-evaluation evidence, model-link evidence, or provenance hashes. The UI
+requires confirmation and offers no delete action.
+
+Registration does not imply deployment, production approval, causal LLM benefit,
+or proven generalization. Product evolution still performs classification
+validation search; final evidence must already exist through the research workflow.
+
+The project registry at `/projects/{project_id}/models` displays registered and
+retired records, with separate validation and final-test evidence and expandable
+provenance. The evolution detail panel matches the project registry list by
+`evolution_run_id` and reports Not registered, Registered, or Retired. Missing
+registry entries do not assert readiness; a registration request may legitimately
+return `409` for a validation-only run.

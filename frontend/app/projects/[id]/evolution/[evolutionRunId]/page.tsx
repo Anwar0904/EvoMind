@@ -7,6 +7,7 @@ import MetricCard from "@/components/metric-card";
 import StatusBadge from "@/components/status-badge";
 import WorkflowHeader from "@/components/workflow-header";
 import AgentActivity from "@/components/agent-activity";
+import EvolutionModelRegistry from "@/components/evolution-model-registry";
 import { BestPipeline, Fields, GenerationTrajectory, score, stopLabel } from "@/components/evolution-view";
 import { EvolutionApiError, EvolutionRun, EvolutionProgress, EvolutionResult, SearchAgentObservability, fetchEvolutionRun, fetchEvolutionProgress, fetchEvolutionResult, fetchSearchAgentObservability } from "@/lib/api";
 
@@ -86,6 +87,7 @@ export default function EvolutionDetailPage() {
           {result.generations.length === 0 ? <p className="text-sm leading-6 text-slate-400">{result.result_available ? "No generation summaries are available." : "Generation summaries appear when the terminal result is saved. Checkpoint counters are shown above."}</p> : <ol className="space-y-4">{result.generations.map(generation => <li key={generation.generation} className="ev-soft-panel p-5"><div className="mb-4 flex items-center justify-between gap-3"><h3 className="font-semibold">Generation {generation.generation}</h3><span className="text-sm text-violet-300">F1 Macro {score(generation.best_f1_macro)}</span></div><Fields values={{ Candidates: generation.candidate_count, Successful: generation.successful_count, Failed: generation.failed_count, Survivors: generation.survivor_count, "New Evaluations": generation.new_evaluations, "Total Evaluations": generation.total_evaluations }} /></li>)}</ol>}
         </section>
         {result.result_available && result.best_candidate ? <BestPipeline candidate={result.best_candidate} /> : <section className="ev-panel p-6"><h2 className="font-semibold">Best Validation Pipeline</h2><p className="mt-2 text-sm text-slate-400">{progress.status === "failed" ? "No terminal best-pipeline result was saved. Preserved checkpoint progress is shown above." : "The best validation pipeline will appear after the terminal search result is saved."}</p></section>}
+        <EvolutionModelRegistry key={`${id}-${evolutionRunId}`} projectId={id} evolutionRunId={evolutionRunId} runStatus={progress.status} />
         {observability && observability.evolution_run_id === evolutionRunId ? <AgentActivity activity={observability} />
           : <section className="ev-panel p-6" aria-live="polite"><h2 className="font-semibold">Agent Activity</h2>
             {observabilityError ? <p role="alert" className="mt-2 text-sm text-rose-300">{observabilityError} <button onClick={() => setRetry(value => value + 1)} className="ml-2 underline">Retry</button></p>

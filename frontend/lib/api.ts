@@ -477,3 +477,51 @@ export async function fetchLLMGuidanceStudyObservability(signal?: AbortSignal): 
   if (!response.ok) throw new StudyApiError(response.status, "Unable to load recorded study evidence.");
   return response.json();
 }
+
+export type RegisteredModel = {
+  id: string;
+  project_id: string;
+  dataset_version_id: string;
+  evolution_run_id: string;
+  search_id: string;
+  model_id: string;
+  schema_version: string;
+  pipeline_id: string;
+  pipeline_sha256: string;
+  model_manifest_sha256: string;
+  source_search_sha256: string;
+  source_final_sha256: string;
+  test_protocol_id: string;
+  validation_metrics: Record<string, number>;
+  final_test_metrics: Record<string, number>;
+  status: string;
+  model_link_created_at: string;
+  final_evaluation_created_at: string;
+  created_at: string;
+  updated_at: string;
+  retired_at: string | null;
+};
+
+export class ModelRegistryApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+async function modelRegistryRequest<T>(projectId: string, suffix = "", init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/projects/${projectId}/model-registry${suffix}`, {
+    ...init, credentials: "include", cache: "no-store",
+  });
+  if (!response.ok) throw new ModelRegistryApiError(response.status, "Unable to load model registry evidence.");
+  return response.json();
+}
+
+export const fetchRegisteredModels = (projectId: string, signal?: AbortSignal) =>
+  modelRegistryRequest<RegisteredModel[]>(projectId, "", { signal });
+export const fetchRegisteredModel = (projectId: string, modelId: string, signal?: AbortSignal) =>
+  modelRegistryRequest<RegisteredModel>(projectId, `/${modelId}`, { signal });
+export const registerModel = (projectId: string, evolutionRunId: string) =>
+  modelRegistryRequest<RegisteredModel>(projectId, "/register", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ evolution_run_id: evolutionRunId }),
+  });
+export const retireModel = (projectId: string, modelId: string) =>
+  modelRegistryRequest<RegisteredModel>(projectId, `/${modelId}/retire`, { method: "POST" });

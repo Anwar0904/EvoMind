@@ -327,8 +327,12 @@ Current application areas include:
 └── projects
     ├── new
     └── [id]
-        └── datasets
-            └── [datasetId]
+        ├── datasets
+        │   └── [datasetId]
+        │       ├── analysis
+        │       └── configure
+        └── experiments
+            └── [experimentId]
 ```
 
 The frontend communicates with FastAPI rather than connecting directly to PostgreSQL or research modules.
@@ -355,7 +359,9 @@ backend/api/
     ├── auth.py
     ├── datasets.py
     ├── health.py
-    └── projects.py
+    ├── projects.py
+    ├── research_configurations.py
+    └── experiments.py
 ```
 
 The API layer should remain thin.
@@ -439,7 +445,7 @@ User
   └── Projects
 ```
 
-A project contains datasets and will later own experiments, search processes, models, and reports.
+A project contains datasets, research configurations, and experiments. Search processes, models, and reports are future Web/System integrations.
 
 ---
 
@@ -827,7 +833,7 @@ It may perform:
 - train/validation feasibility checks
 - leakage-related checks
 
-This capability must not be triggered by the generic dataset-analysis endpoint because the Web layer does not yet have an explicit target-selection contract.
+This capability must not be triggered by the generic dataset-analysis endpoint, which does not select a target. The implemented research-configuration workflow requires explicit target selection and validates classification split feasibility; it does not expose the richer assessment as part of generic analysis.
 
 The system must first know:
 
@@ -982,33 +988,53 @@ Only approved components from the predefined search space may execute.
 
 # 24. Experiment Architecture
 
-The research engine already contains experiment-oriented components.
+The Web/System layer persists experiment configuration and submissions, then delegates real classification execution to the existing research runner through a background worker. Long-running experiments do not block normal API requests.
 
-The product-facing persistent experiment platform will be integrated incrementally.
+The current Web/System experiment workflow supports supervised tabular classification. The wider EvoMind research scope may later include regression, but regression is not yet exposed through the implemented Day 10 configuration and execution path.
 
-Target architecture:
+## Persistent Research Configuration
+
+Before an experiment can be executed, EvoMind persists the exact research configuration required to resolve the run reproducibly.
 
 ```text
-User
- ↓
-Experiment Request
- ↓
-Persistent Experiment Record
- ↓
-Job Queue
- ↓
-Worker
- ↓
-Research Experiment Runner
- ↓
-Experiment Result
- ↓
-Persistent Metrics / Provenance
- ↓
-Dashboard
+Project
+   ↓
+Dataset
+   ↓
+Immutable DatasetVersion
+   ↓
+DatasetMLConfiguration
+   ├── task_type
+   ├── target_column
+   ├── numeric_columns
+   └── categorical_columns
+   ↓
+PipelineVersion
+   └── validated pipeline specification
+   ↓
+EvaluationProtocol
+   └── validation_fraction
+   ↓
+Experiment
 ```
 
-Long-running experiments must not block normal API requests.
+`DatasetMLConfiguration` is immutable per dataset version. A dataset version cannot silently change its target or feature-role configuration after it has been configured. Reusing the same configuration is allowed; conflicting configuration returns `409`.
+
+`PipelineVersion` and `EvaluationProtocol` are versioned independently so multiple experiments may reference different pipeline or evaluation settings while preserving exact provenance.
+
+### Classification Preflight Validation
+
+Research configuration creation validates:
+
+- exact dataset-version ownership
+- explicit target selection
+- numeric and categorical feature consistency
+- pipeline contract validity and matching classification task type
+- validation-fraction bounds
+- feasibility of the stratified classification split
+- singleton or insufficient class counts
+
+Invalid configurations are rejected before configuration records are saved or a background job is created. Preflight uses seed `42`; experiment execution uses the submitted experiment seed and validates the actual split again. This is classification validation, not automatic target inference or regression support.
 
 ---
 
@@ -1019,7 +1045,7 @@ Long-running experiment work is handled outside normal HTTP request processing t
 Current implemented flow:
 
 ```text
-POST /experiments
+POST /api/v1/projects/{project_id}/experiments
        ↓
 Create Experiment
        ↓
@@ -1033,7 +1059,7 @@ processing
        ↓
 Experiment marked running
        ↓
-Injected Execution Boundary
+execute_research_job()
        ↓
 completed
 ```
@@ -1117,16 +1143,103 @@ The platform worker is responsible for:
 
 The research worker is responsible for bounded machine-learning execution.
 
-The platform worker currently accepts an injected execution function. Full execution through the research experiment runner is not yet enabled because the Web/System layer does not yet persistently resolve all execution inputs required by the research contract, including:
+The platform worker accepts an injected execution function. The production entry point, `scripts/run_experiment_worker.py`, supplies `execute_research_job()` to connect persisted configuration to the research runner.
 
-- pipeline version configuration
-- evaluation protocol configuration
-- dataset target-column configuration
-- numeric and categorical feature selections
+## Experiment Execution Path
 
-The worker must not fabricate these unresolved inputs.
+```text
+Browser
+   ↓
+POST Research Configuration
+   ↓
+Persist DatasetMLConfiguration + PipelineVersion + EvaluationProtocol
+   ↓
+POST Experiment
+   ↓
+PostgreSQL Experiment + Persistent Job
+   ↓
+queued
+   ↓
+Background Worker Claims Job
+   ↓
+Job processing / Experiment running
+   ↓
+Canonical Research Experiment Request + SQLExperimentResolver
+   ↓
+Research Experiment Runner
+   ↓
+Timed Child Process
+   ↓
+scikit-learn Pipeline Training
+   ↓
+Validation Evaluation
+   ↓
+Immutable Terminal Result
+   ↓
+Synchronize Job + Experiment State
+   ↓
+Frontend Result API
+```
 
-Once those versioned configurations are persistently available, a platform experiment resolver can connect the worker to the existing research experiment runner.
+The queue layer does not fabricate research inputs. `build_research_experiment_request()` reconstructs the canonical request from the Experiment record. `SQLExperimentResolver` resolves persisted Web/System records into the research engine's existing input contract:
+
+```text
+DatasetInputs
+PipelineConfig
+EvaluationConfig
+```
+
+The resolver requires exact dataset-version, pipeline-version, evaluation-protocol, and project identifiers. The API enforces authenticated project ownership; the resolver enforces project and dataset-version consistency. This preserves the research engine's resolver contract without duplicating research logic.
+
+## Worker Failure Semantics
+
+The platform distinguishes retryable infrastructure failures from terminal research outcomes.
+
+```text
+Executor returns normally
+    → Job completed
+    → Experiment completed
+
+TerminalJobError
+    → Job failed
+    → Experiment failed
+    → no retry
+
+Unexpected infrastructure exception
+    → retry according to bounded job policy
+```
+
+Research execution may return a contract-valid failed result. The executor converts this into `TerminalJobError`, so a returned research failure is never interpreted as successful queue execution.
+
+Terminal research results are immutable. Before rerunning research, the executor checks for an existing terminal result and validates its contract and experiment, project, and run identities. This supports recovery from a crash after the result is saved but before database state is synchronized. An existing failed result remains failed; a corrected run requires a new experiment.
+
+## Experiment Result Storage
+
+Research results are immutable JSON terminal records in local artifact storage. The default location, configurable through `experiment_result_storage_path`, is:
+
+```text
+experiments/results/{experiment_id}.json
+```
+
+These runtime artifacts are excluded from Git. PostgreSQL stores experiment and job lifecycle metadata rather than the terminal JSON record.
+
+A terminal result contains:
+
+```text
+schema_version
+experiment_id
+project_id
+run_id
+status
+finished_at
+duration_seconds
+validation_metrics
+error
+```
+
+Successful classification results contain measured `accuracy` and `f1_macro`, with `error: null`. Failed research results contain `validation_metrics: null` and a structured error. These metrics measure the validation partition, not a final held-out test set.
+
+The result API validates the stored terminal result and verifies that its experiment, project, and run identifiers match the persisted Experiment before exposing it to the frontend. A platform failure can have no terminal research result if it occurred before the runner saved one.
 
 ---
 
@@ -1150,7 +1263,7 @@ LLM-Guided Proposals
 Validation
        ↓
 Next Generation
-````
+```
 
 The LLM does not replace the evolutionary algorithm.
 
@@ -1398,29 +1511,44 @@ Validate:
 
 # 35. Current Implemented Product Flow
 
-At the current development state, the working product flow is:
-
 ```text
 Register / Login
-       ↓
+   ↓
 Create Project
-       ↓
+   ↓
 Upload CSV Dataset
-       ↓
-Create Dataset Version 1
-       ↓
-Upload Additional Versions
-       ↓
-Inspect Version History
-       ↓
-Select Exact Dataset Version
-       ↓
-Run Deterministic Dataset Analysis
-       ↓
-Receive Real Research-Engine Profile
+   ↓
+Immutable Dataset Version
+   ↓
+Dataset Analysis
+   ↓
+Explicit Target Selection
+   ↓
+Configure Classification Experiment
+   ↓
+Persist Research Configuration
+   ↓
+Create Experiment + Background Job
+   ↓
+Worker Execution
+   ↓
+Real ML Training + Validation
+   ↓
+Persist Terminal Result
+   ↓
+Experiment Progress + Results
 ```
 
-This is the first complete connection between the product layer and the research engine.
+The result UI displays real persisted research values, including:
+
+- F1 Macro
+- Accuracy
+- execution duration
+- experiment status
+- experiment provenance
+- resource limits
+
+Progress is persisted lifecycle state, not an invented completion percentage. The configuration UI requires explicit target selection and warns about high-cardinality targets; backend preflight remains authoritative.
 
 ---
 
@@ -1448,6 +1576,14 @@ SHA-256 duplicate detection
 Exact-version retrieval
 Research-engine integration adapter
 Dataset profiling endpoint
+Persistent research configuration
+Experiment persistence
+Persistent job queue and background worker
+SQL-backed research resolver
+Real classification execution
+Immutable terminal-result storage
+Experiment result API
+Experiment progress and results UI
 Web/System tests
 GitHub Actions CI
 ```
@@ -1456,31 +1592,33 @@ GitHub Actions CI
 
 # 37. Planned Integration Sequence
 
-The next major layers are designed to build on the existing foundation:
+## Implemented
 
-```text
-Dataset
-   ↓
-Research Integration
-   ↓
-Experiment Platform
-   ↓
-Worker / Job System
-   ↓
-Experiment Dashboard
-   ↓
-Evolution Platform
-   ↓
-Agent Observability
-   ↓
-Model Registry
-   ↓
-Reporting
-   ↓
-Deployment Hardening
-```
+- Experiment persistence
+- persistent research configuration
+- job queue
+- background experiment worker
+- SQL-backed research resolver
+- real classification experiment execution
+- terminal-result storage
+- experiment result API
+- experiment progress UI
+- experiment results UI
 
-Each layer should be integrated only after its dependencies are verified.
+## Next
+
+- Evolution Platform
+- evolution persistence
+- evolutionary run APIs
+- generation progress
+- candidate lineage
+- best validation pipeline
+- agent observability
+- model registry
+- reporting
+- deployment hardening
+
+These are future Web/System integrations; research-engine capabilities may already exist independently. Each layer should be integrated only after its dependencies are verified.
 
 ---
 
@@ -1521,74 +1659,3 @@ Integration works
 Chat discussions, plans, prompts, and architectural ideas are not evidence that a feature exists.
 
 Documentation should describe the actual repository state and explicitly label future architecture as planned.
-
-## Experiment System
-
-EvoMind persists experiment submissions separately from experiment execution.
-
-The Web/System flow is:
-
-Authenticated User
-→ Owned Project
-→ Exact DatasetVersion
-→ Experiment Submission
-→ PostgreSQL Experiment Record
-→ Queued State
-
-An experiment record stores the identifiers and metadata required by the research contract, including:
-
-- dataset version
-- pipeline version
-- evaluation protocol
-- random seed
-- resource limits
-- generation
-- parent experiment IDs
-- retry lineage
-- run ID
-
-The Web API does not execute machine-learning experiments directly.
-
-Instead, persisted experiment state is reconstructed into the canonical research contract:
-
-PostgreSQL Experiment
-→ build_research_experiment_request()
-→ experiment-request.v1
-→ Research Engine
-
-This reconstruction is validated against the shared contract before execution.
-
-Experiment creation also creates one persistent execution Job in the same database transaction.
-
-Current platform flow:
-
-```text
-Experiment Submission
-→ PostgreSQL Experiment
-→ PostgreSQL Job
-→ queued
-→ atomic worker claim
-→ Job processing
-→ Experiment running
-→ executor boundary
-→ completed / retry / failed
-```
-
-Jobs are claimed using PostgreSQL `FOR UPDATE SKIP LOCKED`, preventing concurrent workers from claiming the same queued Job.
-
-The Job system currently supports:
-
-- bounded retries
-- maximum-attempt enforcement
-- stale-worker recovery
-- worker ownership
-- lock timestamps
-- retry scheduling
-- error persistence
-- synchronized Job and Experiment states
-
-The platform worker does not yet invoke the research experiment runner directly.
-
-That integration remains intentionally blocked until the Web/System layer can persistently resolve the complete execution configuration required by the research contract, including pipeline configuration, evaluation protocol configuration, and dataset ML configuration.
-
-No fake pipeline, evaluation, target-column, or feature-selection values are generated to bypass this boundary.

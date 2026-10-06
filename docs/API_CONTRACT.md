@@ -906,13 +906,13 @@ It does not:
 - call an LLM
 - claim that a dataset is suitable for search
 
-Classification-specific assessment belongs to a later, explicit research workflow where the target variable and evaluation configuration are known.
+Classification execution uses the separate research-configuration workflow, where the target and evaluation configuration are explicit. Generic analysis remains profiling only and does not expose the richer classification assessment.
 
 ---
 
 # 15. Current Research Integration Boundary
 
-The current implemented integration is:
+The deterministic profiling integration is:
 
 ```text
 FastAPI
@@ -934,10 +934,16 @@ The integration adapter exists to prevent the Web/API layer from becoming tightl
 
 # 16. Planned API Groups
 
-The following API groups are part of the EvoMind architecture but must only be documented as implemented after their code and tests exist.
+Research configuration and experiment APIs are implemented under owned projects:
 
 ```text
-/api/v1/experiments
+/api/v1/projects/{project_id}/research-configurations
+/api/v1/projects/{project_id}/experiments
+```
+
+The following API groups remain future Web/System integrations:
+
+```text
 /api/v1/jobs
 /api/v1/evolution
 /api/v1/agents
@@ -945,27 +951,7 @@ The following API groups are part of the EvoMind architecture but must only be d
 /api/v1/reports
 ```
 
-Planned flow:
-
-```text
-Dataset Version
-      ↓
-Experiment Request
-      ↓
-Job
-      ↓
-Experiment Execution
-      ↓
-Result
-      ↓
-Evolution
-      ↓
-LLM Guidance
-      ↓
-Best Pipeline
-      ↓
-Model Registry
-```
+The persistent job system is implemented internally; there is no standalone public Job API. Experiment result envelopes expose the associated job status and error.
 
 ---
 
@@ -985,17 +971,145 @@ GitHub repository code and tests are the source of truth.
 
 An API must not be documented as complete merely because it was discussed or planned.
 
+# Research Configuration API
+
+Research configurations connect an immutable dataset version to validated research-engine inputs. All endpoints require authentication and project ownership. Foreign-owned resources return `404`.
+
+The current Web/System experiment workflow supports supervised tabular classification. The wider EvoMind research scope may later include regression, but regression is not yet exposed through the implemented Day 10 configuration and execution path.
+
+## Create Research Configuration
+
+```http
+POST /api/v1/projects/{project_id}/research-configurations
+Content-Type: application/json
+```
+
+### Request
+
+```json
+{
+  "dataset_version_id": "uuid",
+  "task_type": "classification",
+  "target_column": "churn",
+  "numeric_columns": ["age", "income"],
+  "categorical_columns": ["city"],
+  "pipeline_specification": {
+    "schema_version": "1.0",
+    "task_type": "classification",
+    "preprocessing": {
+      "numeric": {
+        "imputer": "median",
+        "scaler": "standard"
+      },
+      "categorical": {
+        "imputer": "most_frequent",
+        "encoder": "one_hot",
+        "handle_unknown": "ignore"
+      }
+    },
+    "model": {
+      "name": "logistic_regression",
+      "hyperparameters": {
+        "C": 1.0,
+        "max_iter": 300,
+        "class_weight": null
+      }
+    }
+  },
+  "validation_fraction": 0.2
+}
+```
+
+`uuid` and `timestamp` in examples are placeholders; metric and duration values are illustrative.
+
+The target must be explicitly provided and excluded from feature selections. Numeric and categorical selections must be unique and disjoint; categorical columns must contain exactly the remaining non-target features. Numeric conversion rejects invalid values. The pipeline must satisfy the shared pipeline contract and match the classification task type.
+
+`validation_fraction` must be strictly between `0` and `1`. Preflight checks a stratified split using seed `42`, including at least two classes, at least two rows per class, and every class in both partitions. Execution validates its actual split again using the experiment's submitted seed. Invalid configuration is rejected before records are persisted; this request does not create a Job.
+
+### Success
+
+`201 Created`:
+
+```json
+{
+  "ml_configuration": {
+    "id": "uuid",
+    "project_id": "uuid",
+    "dataset_version_id": "uuid",
+    "schema_version": "1.0",
+    "task_type": "classification",
+    "target_column": "churn",
+    "numeric_columns": ["age", "income"],
+    "categorical_columns": ["city"],
+    "created_at": "timestamp"
+  },
+  "pipeline_version": {
+    "id": "uuid",
+    "project_id": "uuid",
+    "dataset_version_id": "uuid",
+    "schema_version": "1.0",
+    "specification": {},
+    "created_at": "timestamp"
+  },
+  "evaluation_protocol": {
+    "id": "uuid",
+    "project_id": "uuid",
+    "dataset_version_id": "uuid",
+    "schema_version": "1.0",
+    "validation_fraction": 0.2,
+    "created_at": "timestamp"
+  }
+}
+```
+
+`specification` above is abbreviated; the actual response contains the validated pipeline specification. The dataset ML configuration is immutable per dataset version. Matching configuration can be reused, while each successful POST creates a new PipelineVersion and EvaluationProtocol.
+
+### Errors
+
+```text
+401 Unauthorized
+404 Project or dataset version not found
+409 Dataset version already has a different immutable ML configuration,
+    or concurrent configuration conflict
+422 Invalid target, feature roles, pipeline, or validation split
+```
+
+## Get Research Configuration
+
+```http
+GET /api/v1/projects/{project_id}/research-configurations/{dataset_version_id}
+```
+
+Returns the persisted dataset ML configuration and all pipeline versions and evaluation protocols for that exact dataset version, newest first within each list.
+
+Response shape (nested objects use the fields documented above):
+
+```text
+ml_configuration: DatasetMLConfiguration
+pipeline_versions: PipelineVersion[]
+evaluation_protocols: EvaluationProtocol[]
+```
+
+Possible responses:
+
+```text
+200 OK
+401 Unauthorized
+404 Project, dataset version, or configuration not found
+```
+
+---
+
 # Experiment API
 
-## POST `/api/v1/projects/{project_id}/experiments`
+All experiment endpoints require authentication and project ownership.
 
-Creates a queued experiment record.
+## Create Experiment
 
-Authentication is required.
-
-The authenticated user must own the project.
-
-The referenced dataset version must belong to that project.
+```http
+POST /api/v1/projects/{project_id}/experiments
+Content-Type: application/json
+```
 
 ### Request
 
@@ -1016,89 +1130,164 @@ The referenced dataset version must belong to that project.
 }
 ```
 
+The referenced dataset version, pipeline version, and evaluation protocol must exist, belong to the owned project, and refer to the same exact dataset version. Parent and retry experiment references must also exist within that project.
+
+The API validates the experiment request contract and resource policy. Creating an experiment creates its persistent execution Job in the same database transaction. It does not train a model synchronously.
+
 ### Success
 
-```text
-201 Created
+`201 Created` returns the persisted Experiment:
+
+```json
+{
+  "id": "uuid",
+  "project_id": "uuid",
+  "dataset_version_id": "uuid",
+  "run_id": "uuid",
+  "pipeline_version_id": "uuid",
+  "evaluation_protocol_id": "uuid",
+  "schema_version": "1.0",
+  "random_seed": 42,
+  "resource_limits": {
+    "timeout_seconds": 120,
+    "memory_limit_mb": 512,
+    "cpu_threads": 1
+  },
+  "parent_experiment_ids": [],
+  "generation": 0,
+  "retry_of_experiment_id": null,
+  "status": "queued",
+  "created_at": "timestamp",
+  "started_at": null,
+  "finished_at": null
+}
 ```
 
-A successful request persists both:
+The associated Job starts with `status: queued`, `job_type: run_experiment`, `attempt_count: 0`, and `max_attempts: 3`.
+
+### Errors
 
 ```text
-Experiment
-+
-Execution Job
+401 Unauthorized
+404 Project, dataset version, pipeline version, evaluation protocol,
+    parent experiment, or retry experiment not found
+422 Experiment contract, request validation, or resource-policy violation
 ```
 
-in the same database transaction.
+## List Experiments
 
-The Experiment initially has:
+```http
+GET /api/v1/projects/{project_id}/experiments
+```
+
+Returns `200 OK` with an array of Experiment records, newest first. Errors: `401` for missing authentication, `404` for an unavailable project.
+
+## Get Experiment
+
+```http
+GET /api/v1/projects/{project_id}/experiments/{experiment_id}
+```
+
+Returns `200 OK` with the persisted Experiment record shown above. Errors: `401` for missing authentication, `404` for an unavailable project or experiment.
+
+## Get Experiment Result
+
+```http
+GET /api/v1/projects/{project_id}/experiments/{experiment_id}/result
+```
+
+This endpoint can be polled while the experiment is queued or running. `200 OK` does not imply that execution completed.
+
+### Pending Envelope
+
+```json
+{
+  "experiment_id": "uuid",
+  "experiment_status": "queued",
+  "job_status": "queued",
+  "result_available": false,
+  "result": null,
+  "job_error": null
+}
+```
+
+### Completed Envelope
+
+```json
+{
+  "experiment_id": "uuid",
+  "experiment_status": "completed",
+  "job_status": "completed",
+  "result_available": true,
+  "result": {
+    "schema_version": "1.0",
+    "experiment_id": "uuid",
+    "project_id": "uuid",
+    "run_id": "uuid",
+    "status": "completed",
+    "finished_at": "timestamp",
+    "duration_seconds": 1.42,
+    "validation_metrics": {
+      "accuracy": 0.83,
+      "f1_macro": 0.82
+    },
+    "error": null
+  },
+  "job_error": null
+}
+```
+
+### Failed Envelope
+
+```json
+{
+  "experiment_id": "uuid",
+  "experiment_status": "failed",
+  "job_status": "failed",
+  "result_available": true,
+  "result": {
+    "schema_version": "1.0",
+    "experiment_id": "uuid",
+    "project_id": "uuid",
+    "run_id": "uuid",
+    "status": "failed",
+    "finished_at": "timestamp",
+    "duration_seconds": 1.42,
+    "validation_metrics": null,
+    "error": {
+      "code": "EXECUTION_FAILED",
+      "message": "The local experiment could not complete."
+    }
+  },
+  "job_error": "EXECUTION_FAILED: The local experiment could not complete."
+}
+```
+
+A failed platform job may have no research terminal result if failure occurred before one was saved. `job_status` may be `null` if no associated Job exists. A terminal result may become visible before database lifecycle state is synchronized; the envelope reports each persisted value independently.
+
+The API validates the stored result against the shared experiment-result contract and checks its experiment, project, and run identities before returning it. Results are immutable; correcting a failed run requires a new experiment. Successful metrics are measured Accuracy and F1 Macro on the validation partition.
+
+Possible responses:
 
 ```text
-status = queued
+200 OK (result envelope, including pending or failed execution)
+401 Unauthorized
+404 Project or experiment not found
+500 Stored result violates the contract or persisted identity
 ```
 
-and its associated Job initially has:
+## Experiment and Job State Model
 
 ```text
-status = queued
-job_type = run_experiment
-attempt_count = 0
-max_attempts = 3
+Experiment: queued → running → completed
+                         └──→ failed
+
+Job:        queued → processing → completed
+                           └──→ failed
 ```
 
-The API request does not execute machine-learning work synchronously.
+Unexpected infrastructure exceptions use bounded retries. If attempts remain, Job and Experiment return to `queued`; otherwise both become `failed`. Stale processing jobs follow the bounded recovery policy.
 
-Long-running work is delegated to the background Job/Worker system.
+The production worker resolves persisted configuration through `SQLExperimentResolver` and executes the canonical research request through the existing classification runner and timed child process. A returned research failure raises `TerminalJobError` and marks both records failed without retry. An existing terminal result is checked before research is rerun, allowing state synchronization after a worker crash without overwriting the result.
 
-### Execution Lifecycle
-
-The persisted lifecycle is:
-
-```text
-Experiment queued
-      +
-Job queued
-      ↓
-Worker claims Job
-      ↓
-Experiment running
-Job processing
-      ↓
-completed
-```
-
-Failure handling supports bounded retries.
-
-If an execution attempt fails and attempts remain:
-
-```text
-Job processing
-→ Job queued
-→ Experiment queued
-```
-
-If the maximum number of attempts is reached:
-
-```text
-Job failed
-→ Experiment failed
-```
-
-Stale processing Jobs may also be recovered when a worker becomes unavailable.
-
-### Current Execution Boundary
-
-The platform Job/Worker infrastructure is implemented.
-
-Direct execution through the research experiment runner is not yet enabled because the Web/System layer does not yet persistently resolve all research execution inputs referenced by:
-
-```text
-pipeline_version_id
-evaluation_protocol_id
-dataset_version_id
-```
-
-In particular, the platform still requires persistent configuration for the pipeline, evaluation protocol, target column, and feature typing before those identifiers can be safely resolved into executable ML inputs.
-
-The API and worker must not fabricate unresolved research configuration.
+The frontend must display persisted state only. It must not fabricate progress percentages, metrics, experiment activity, success, or failures.

@@ -1,0 +1,167 @@
+"""Exclusive study slots and a process deadline for an entire v2 search arm."""
+import copy
+import hashlib
+import inspect
+import json
+import math
+import multiprocessing as mp
+import os
+import time
+from pathlib import Path
+
+from backend.evaluation.research_variants_v2 import VARIANTS, run_variant
+from backend.evaluation.study_ledger import StudyLedger
+from backend.evolution.discovery_v2 import digest, encode, run
+from backend.ml.data_validation import validate_classification_inputs, validate_feature_columns
+from backend.ml.fingerprints import fingerprint_classification_data
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def implementation_hash():
+    names = (
+        "backend/evolution/discovery_v2.py",
+        "backend/evaluation/research_variants_v2.py",
+        "backend/evaluation/bounded_research_v2.py",
+        "backend/evaluation/study_ledger.py",
+        "backend/ml/data_validation.py",
+        "backend/ml/fingerprints.py",
+    )
+    return digest({name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in names})
+
+
+def build_plan(X, y, *, variant, provider=None, timeout_seconds=1800, **controls):
+    if variant not in VARIANTS:
+        raise ValueError("Unknown variant")
+    if type(timeout_seconds) not in (int, float) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+        raise ValueError("Invalid whole-arm timeout")
+    parameters = inspect.signature(run).parameters
+    allowed = set(parameters) - {"X", "y", "mode", "client", "measured_feedback"}
+    if set(controls) - allowed or not {"numeric_columns", "categorical_columns"} <= set(controls):
+        raise ValueError("Invalid or missing controls")
+    options = {name: copy.deepcopy(controls.get(name, parameters[name].default)) for name in allowed}
+    for name, minimum in (("seed", 0), ("folds", 2), ("max_fits", 1), ("max_calls", 0), ("pool_limit", 1)):
+        if type(options[name]) is not int or options[name] < minimum:
+            raise ValueError("Invalid integer control")
+    if options["seed"] > 2**32-1 or options["pool_limit"] > 50 or options["max_fits"] < 5*options["folds"]:
+        raise ValueError("Invalid seed, pool limit or warm-start budget")
+    value = options["provider_timeout"]
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        raise ValueError("Invalid provider timeout")
+    errors = validate_classification_inputs(X, y) + validate_feature_columns(
+        X, numeric_columns=options["numeric_columns"], categorical_columns=options["categorical_columns"])
+    if errors or y.value_counts().min() < options["folds"]:
+        raise ValueError("Invalid development data or fold count")
+    guided = VARIANTS[variant][0] in {"pool", "proposal"}
+    if guided:
+        if not isinstance(provider, dict) or set(provider) != {"provider", "model", "generation_options"}:
+            raise ValueError("Explicit Ollama configuration required")
+        if provider["provider"] != "ollama":
+            raise ValueError("This execution wrapper currently supports Ollama only")
+        from backend.ai.factory import create_llm_client
+        create_llm_client(**provider, timeout_seconds=options["provider_timeout"])
+    elif provider is not None:
+        raise ValueError("Non-LLM arms must have no provider")
+    plan = dict(protocol="bounded-research-v2/1.0", variant=variant, controls=options,
+                provider=copy.deepcopy(provider), timeout_seconds=timeout_seconds,
+                dataset=fingerprint_classification_data(X, y),
+                implementation_sha256=implementation_hash(),
+                maximum_fits=options["max_fits"], maximum_calls=options["max_calls"] if guided else 0)
+    plan["plan_sha256"] = digest(plan)
+    return plan
+
+
+def create_ledger(root, plans):
+    if not isinstance(plans, list) or not plans:
+        raise ValueError("A finite plan list is required")
+    for plan in plans:
+        body = {k: v for k, v in plan.items() if k != "plan_sha256"}
+        if digest(body) != plan.get("plan_sha256") or plan.get("implementation_sha256") != implementation_hash():
+            raise ValueError("Invalid or changed plan")
+    manifest = dict(schema_version="1.0", study_id="bounded-research-v2",
+                    configuration={"plans": copy.deepcopy(plans)},
+                    batches=[dict(key=p["plan_sha256"], fits=p["maximum_fits"], calls=p["maximum_calls"]) for p in plans],
+                    total_fit_cap=sum(p["maximum_fits"] for p in plans),
+                    total_call_cap=sum(p["maximum_calls"] for p in plans))
+    from backend.evaluation.study_ledger import _validate_manifest
+    _validate_manifest(manifest)
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=False)
+    return StudyLedger.create(root, manifest)
+
+
+def _write(path, value):
+    with Path(path).open("x", encoding="utf-8") as handle:
+        handle.write(encode(value) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def _child(path, plan, X, y):
+    try:
+        if implementation_hash() != plan["implementation_sha256"]:
+            raise ValueError("Implementation changed")
+        client = None
+        if plan["provider"] is not None:
+            from backend.ai.factory import create_llm_client
+            client = create_llm_client(**plan["provider"], timeout_seconds=plan["controls"]["provider_timeout"])
+        result = run_variant(X, y, variant=plan["variant"], client=client, **plan["controls"])
+        _write(path, dict(status="completed", result=result))
+    except Exception as error:
+        _write(path, dict(status="worker_error", error_type=type(error).__name__))
+
+
+def _execute(path, plan, X, y):
+    process = mp.get_context("spawn").Process(target=_child, args=(path, plan, X, y), daemon=True)
+    deadline = time.monotonic() + plan["timeout_seconds"]
+    try:
+        process.start()
+        process.join(max(0, deadline - time.monotonic()))
+        if process.is_alive():
+            return {"status": "timed_out"}
+        if not Path(path).is_file():
+            return {"status": "worker_exited_without_result"}
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    finally:
+        if process.pid is not None:
+            if process.is_alive():
+                process.terminate()
+                process.join(2)
+            if process.is_alive():
+                process.kill()
+                process.join(2)
+            if process.is_alive():
+                raise RuntimeError("Worker cleanup failed; reservation retained")
+            process.close()
+
+
+def execute_reserved(root, plan, X, y):
+    # Preflight before reserving resources or starting a child.
+    rebuilt = build_plan(X, y, variant=plan["variant"], provider=plan["provider"],
+                         timeout_seconds=plan["timeout_seconds"], **plan["controls"])
+    if rebuilt != plan:
+        raise ValueError("Data, implementation or controls changed")
+    ledger = StudyLedger(root)
+    if plan not in ledger.manifest["configuration"]["plans"]:
+        raise ValueError("Plan not in frozen ledger")
+    reservation = ledger.reserve(plan["plan_sha256"])
+    message_path = Path(root) / (plan["plan_sha256"] + ".worker.json")
+    try:
+        message = _execute(message_path, plan, X, y)
+        if message.get("status") != "completed":
+            return ledger.record_outcome(reservation, status="inconclusive", evidence=message)
+        result = message["result"]
+        body = {k: v for k, v in result.items() if k != "result_sha256"}
+        if digest(body) != result.get("result_sha256") or result.get("research_variant") != plan["variant"]:
+            raise ValueError("Invalid worker result")
+        fits, calls = result["actual_fits"], result["actual_calls"]
+        if (type(fits) is not int or not 0 <= fits <= plan["maximum_fits"] or
+                type(calls) is not int or not 0 <= calls <= plan["maximum_calls"]):
+            raise ValueError("Invalid worker accounting")
+        return ledger.record_outcome(reservation, status="completed", actual_fits=fits,
+                                     actual_calls=calls, evidence={"result_sha256": result["result_sha256"],
+                                                                 "worker_file": message_path.name})
+    except Exception as error:
+        return ledger.record_outcome(reservation, status="failed",
+                                     evidence={"error_type": type(error).__name__})

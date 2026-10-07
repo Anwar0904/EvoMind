@@ -28,6 +28,7 @@ from backend.ml.data_validation import (
 )
 from backend.ml.fingerprints import fingerprint_classification_data
 from backend.evolution.population_v2 import select_population, choose_offspring
+from backend.evolution.context_v2 import development_profile, measured_memory, FEEDBACK_POLICY
 
 
 def encode(value):
@@ -160,6 +161,8 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
     for name in categorical_columns:
         X[name] = X[name].astype(object).where(X[name].notna(), np.nan)
     dataset = fingerprint_classification_data(X, y)
+    context = development_profile(X, y, numeric_columns=numeric_columns,
+                                  categorical_columns=categorical_columns)
     splits = list(StratifiedKFold(folds, shuffle=True, random_state=seed).split(X, y))
     rng, grid = random.Random(seed), search_space()
     evo_rng = random.Random(int(digest({"seed": seed, "stream": "evolution"}), 16))
@@ -229,15 +232,11 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
                     chosen, origin = selection_rng.choice(pool), "random_selection"
                     parent_ids = []
             elif calls < max_calls:
-                feedback = [{k: r[k] for k in ("pipeline", "mean_f1", "fold_scores", "errors")}
-                            for r in records[-10:]]
-                if not measured_feedback:
-                    feedback = []
+                feedback = measured_memory(records, grid) if measured_feedback else []
                 payload = dict(protocol="discovery-v2", feedback=feedback,
                                instruction="Choose an unseen configuration to improve measured macro F1.",
-                               dataset_summary=dict(rows=len(X), numeric_features=len(numeric_columns),
-                                                    categorical_features=len(categorical_columns),
-                                                    class_counts=sorted(y.value_counts().tolist())))
+                               dataset_summary=copy.deepcopy(context),
+                               feedback_policy=FEEDBACK_POLICY)
                 if mode == "pool":
                     options = {digest(s): s for s in pool}
                     payload["candidates"] = options
@@ -280,6 +279,7 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
     eligible = [r for r in records if r["mean_f1"] is not None]
     result = dict(protocol="discovery-v2", mode=mode, seed=seed, folds=folds,
                   measured_feedback=measured_feedback,
+                  dataset_summary=copy.deepcopy(context), feedback_policy=FEEDBACK_POLICY,
                   fit_timeout_seconds=fit_timeout_seconds,
                   population_size=population_size, tournament_size=tournament_size,
                   population_ids=[r["candidate_id"] for r in select_population(records, grid, size=population_size)],

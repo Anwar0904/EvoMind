@@ -26,6 +26,7 @@ def implementation_hash():
         "backend/evaluation/bounded_research_v2.py",
         "backend/evaluation/fold_worker_v2.py",
         "backend/evolution/population_v2.py",
+        "backend/evolution/context_v2.py",
         "backend/evaluation/study_ledger.py",
         "backend/ml/data_validation.py",
         "backend/ml/fingerprints.py",

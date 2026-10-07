@@ -1,0 +1,249 @@
+"""Opt-in research engine; incompatible with frozen v1 records/protocols."""
+import copy
+import hashlib
+import itertools
+import json
+import math
+import random
+import warnings
+
+import numpy as np
+from sklearn.base import clone
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.exceptions import ConvergenceWarning
+from sklearn.feature_selection import SelectPercentile, f_classif
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score
+from sklearn.model_selection import StratifiedKFold
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, RobustScaler, StandardScaler
+from sklearn.svm import SVC
+
+from backend.ml.data_validation import (
+    validate_classification_inputs, validate_feature_columns,
+)
+from backend.ml.fingerprints import fingerprint_classification_data
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def digest(value):
+    return hashlib.sha256(encode(value).encode()).hexdigest()
+
+
+def search_space():
+    grids = {
+        "logistic_regression": {"C": [.01, .1, 1., 10., 100., 1000.],
+                                "class_weight": [None, "balanced"]},
+        "random_forest": {"max_depth": [None, 5, 15],
+                          "min_samples_leaf": [1, 3], "max_features": ["sqrt", .8]},
+        "gradient_boosting": {"learning_rate": [.03, .1, .3],
+                              "max_depth": [1, 3], "n_estimators": [50, 100]},
+        "svm": {"C": [.1, 1., 10.], "gamma": ["scale", "auto"],
+                "class_weight": [None, "balanced"]},
+        "knn": {"n_neighbors": [3, 7, 15], "weights": ["uniform", "distance"],
+                "p": [1, 2]},
+    }
+    result = []
+    for model, grid in grids.items():
+        for values in itertools.product(*grid.values()):
+            for imputer, scaler, features in itertools.product(
+                ["mean", "median"], ["none", "standard", "robust"], ["all", "top50"]
+            ):
+                result.append(dict(model=model, parameters=dict(zip(grid, values)),
+                                   imputer=imputer, scaler=scaler, features=features))
+    return result
+
+
+def build(spec, numeric, categorical, seed):
+    if encode(spec) not in {encode(s) for s in search_space()}:
+        raise ValueError("Configuration outside the v2 space")
+    transforms = []
+    if numeric:
+        steps = [("imputer", SimpleImputer(strategy=spec["imputer"]))]
+        if spec["scaler"] != "none":
+            scaler = StandardScaler() if spec["scaler"] == "standard" else RobustScaler()
+            steps.append(("scaler", scaler))
+        transforms.append(("numeric", Pipeline(steps), numeric))
+    if categorical:
+        transforms.append(("categorical", Pipeline([
+            ("imputer", SimpleImputer(strategy="most_frequent")),
+            ("encoder", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+        ]), categorical))
+    constructors = {
+        "logistic_regression": lambda p: LogisticRegression(max_iter=5000, **p),
+        "random_forest": lambda p: RandomForestClassifier(n_estimators=100,
+                                                         random_state=seed, n_jobs=1, **p),
+        "gradient_boosting": lambda p: GradientBoostingClassifier(random_state=seed, **p),
+        "svm": lambda p: SVC(**p),
+        "knn": lambda p: KNeighborsClassifier(n_jobs=1, **p),
+    }
+    steps = [("preprocessing", ColumnTransformer(transforms, sparse_threshold=0))]
+    if spec["features"] == "top50":
+        steps.append(("features", SelectPercentile(f_classif, percentile=50)))
+    steps.append(("classifier", constructors[spec["model"]](spec["parameters"])))
+    return Pipeline(steps)
+
+
+def proposal_schema(grid):
+    branches = []
+    for family in sorted({s["model"] for s in grid}):
+        parameters = {encode(s["parameters"]): s["parameters"]
+                      for s in grid if s["model"] == family}
+        properties = dict(model={"const": family}, parameters={"enum": list(parameters.values())},
+                          imputer={"enum": ["mean", "median"]},
+                          scaler={"enum": ["none", "standard", "robust"]},
+                          features={"enum": ["all", "top50"]})
+        branches.append(dict(type="object", properties=properties,
+                             required=list(properties), additionalProperties=False))
+    return {"oneOf": branches}
+
+
+def _pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def decode_response(text):
+    if not isinstance(text, str) or len(text.encode()) > 8192:
+        raise ValueError("Response size/type")
+    return json.loads(text, object_pairs_hook=_pairs,
+                      parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
+
+
+def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
+        client=None, seed=42, folds=3, max_fits=60, max_calls=2,
+        pool_limit=10, provider_timeout=300):
+    """Use development data ONLY. No final-test evaluation or final refit."""
+    for value, minimum in ((seed, 0), (folds, 2), (max_fits, 1),
+                           (max_calls, 0), (pool_limit, 1)):
+        if type(value) is not int or value < minimum:
+            raise ValueError("Invalid integer control")
+    if seed > 2**32-1 or max_fits < 5*folds or pool_limit > 50:
+        raise ValueError("Invalid seed, pool limit, or insufficient warm-start budget")
+    if (type(provider_timeout) not in (int, float)
+            or not math.isfinite(provider_timeout) or provider_timeout <= 0):
+        raise ValueError("Invalid provider timeout")
+    if mode not in {"evolution", "random", "pool", "proposal"}:
+        raise ValueError("Unknown mode")
+    if mode in {"pool", "proposal"} and not callable(getattr(client, "generate", None)):
+        raise ValueError("LLM client required")
+    errors = validate_classification_inputs(X, y) + validate_feature_columns(
+        X, numeric_columns=numeric_columns, categorical_columns=categorical_columns)
+    if errors or y.value_counts().min() < folds:
+        raise ValueError("Invalid data/columns or too few examples per class")
+    X, y = X.copy(deep=True), y.copy(deep=True)
+    for name in numeric_columns:
+        X[name] = X[name].astype(float)
+    for name in categorical_columns:
+        X[name] = X[name].astype(object).where(X[name].notna(), np.nan)
+    dataset = fingerprint_classification_data(X, y)
+    splits = list(StratifiedKFold(folds, shuffle=True, random_state=seed).split(X, y))
+    rng, grid = random.Random(seed), search_space()
+    known, records, decisions = set(), [], []
+    fits = calls = attempts = 0
+
+    def evaluate(spec, origin):
+        nonlocal fits
+        ident, scores, failures, converged = digest(spec), [], [], True
+        known.add(ident)  # includes failures, so they cannot be retried
+        template = build(spec, numeric_columns, categorical_columns, seed)
+        for train, valid in splits:
+            fits += 1  # count an attempted fit even if it fails
+            try:
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    fitted = clone(template).fit(X.iloc[train], y.iloc[train])
+                    scores.append(float(f1_score(y.iloc[valid], fitted.predict(X.iloc[valid]),
+                                                 average="macro", zero_division=0)))
+                converged &= not any(issubclass(w.category, ConvergenceWarning) for w in caught)
+            except Exception as error:
+                failures.append(type(error).__name__)
+        eligible = not failures and converged and len(scores) == folds
+        records.append(dict(candidate_id=ident, pipeline=copy.deepcopy(spec), origin=origin,
+                            fold_scores=scores, errors=failures, converged=converged,
+                            mean_f1=float(np.mean(scores)) if eligible else None,
+                            fold_std=float(np.std(scores, ddof=1)) if eligible else None))
+
+    # One configuration per family, with identical warm starts across all arms.
+    for family in sorted({s["model"] for s in grid}):
+        evaluate(rng.choice([s for s in grid if s["model"] == family]), "warm_start")
+    while fits + folds <= max_fits and len(known) < len(grid):
+        unseen = [s for s in grid if digest(s) not in known]
+        eligible = [r for r in records if r["mean_f1"] is not None]
+        parent = max(eligible, key=lambda r: (r["mean_f1"], r["candidate_id"])) if eligible else None
+        if parent:
+            base = parent["pipeline"]
+            neighbors = [s for s in unseen if s["model"] == base["model"] and
+                         sum(s[k] != base[k] for k in ("imputer", "scaler", "features")) +
+                         sum(s["parameters"][k] != v for k, v in base["parameters"].items()) == 1]
+        else:
+            neighbors = []
+        chosen, origin = rng.choice(neighbors or unseen), "mutation" if neighbors else "exploration"
+        if attempts % 2 == 0 and mode != "evolution":
+            pool = rng.sample(unseen, min(pool_limit, len(unseen)))
+            if mode == "random":
+                if attempts // 2 < max_calls:
+                    chosen, origin = rng.choice(pool), "random_selection"
+            elif calls < max_calls:
+                feedback = [{k: r[k] for k in ("pipeline", "mean_f1", "fold_scores", "errors")}
+                            for r in records[-10:]]
+                payload = dict(protocol="discovery-v2", feedback=feedback,
+                               instruction="Choose an unseen configuration to improve measured macro F1.",
+                               dataset_summary=dict(rows=len(X), numeric_features=len(numeric_columns),
+                                                    categorical_features=len(categorical_columns),
+                                                    class_counts=sorted(y.value_counts().tolist())))
+                if mode == "pool":
+                    options = {digest(s): s for s in pool}
+                    payload["candidates"] = options
+                    schema = {"type": "object", "properties": {"candidate_id": {
+                        "type": "string", "enum": list(options)}},
+                        "required": ["candidate_id"], "additionalProperties": False}
+                else:
+                    options = {digest(s): s for s in unseen}
+                    schema = proposal_schema(grid)
+                    payload["allowed_space"] = schema
+                    payload["excluded_ids"] = sorted(known)
+                calls += 1
+                decision = dict(attempt=attempts, prompt_sha256=digest(payload), status="rejected")
+                try:
+                    response = client.generate(encode(payload), schema=schema,
+                                               timeout_seconds=provider_timeout)
+                    parsed = decode_response(response)
+                    if mode == "pool":
+                        if not isinstance(parsed, dict) or set(parsed) != {"candidate_id"}:
+                            raise ValueError("Invalid candidate-ID response")
+                        proposed = options[parsed["candidate_id"]]
+                    else:
+                        proposed = options[digest(parsed)]
+                        if encode(proposed) != encode(parsed):
+                            raise ValueError("Noncanonical proposal")
+                    chosen, origin = proposed, "llm_" + mode
+                    decision.update(status="accepted", candidate_id=digest(chosen))
+                except Exception as error:
+                    decision["error_type"] = type(error).__name__
+                decisions.append(decision)  # rejection consumes call; no retries
+        attempts += 1
+        evaluate(chosen, origin)
+    eligible = [r for r in records if r["mean_f1"] is not None]
+    result = dict(protocol="discovery-v2", mode=mode, seed=seed, folds=folds,
+                  dataset=dataset,
+                  space_sha256=digest(grid), fold_sha256=digest([
+                      [a.tolist(), b.tolist()] for a, b in splits]),
+                  max_fits=max_fits, actual_fits=fits, max_calls=max_calls,
+                  actual_calls=calls, records=records, decisions=decisions,
+                  best=max(eligible, key=lambda r: (r["mean_f1"], r["candidate_id"])) if eligible else None,
+                  limitations=["Development CV only; no independent test result.",
+                               "No process-level fit deadline or durable study ledger.",
+                               "Proposal prompt may exceed a small model's context budget."])
+    result["result_sha256"] = digest(result)
+    return result

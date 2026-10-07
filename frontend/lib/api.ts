@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/http";
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ??
   "http://localhost:8000";
@@ -345,7 +346,7 @@ export class EvolutionApiError extends Error {
 }
 
 async function evolutionRequest<T>(projectId: string, suffix = "", init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/projects/${projectId}/evolution-runs${suffix}`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/projects/${projectId}/evolution-runs${suffix}`, {
     ...init,
     credentials: "include",
     cache: "no-store",
@@ -471,7 +472,7 @@ export class StudyApiError extends Error {
 }
 
 export async function fetchLLMGuidanceStudyObservability(signal?: AbortSignal): Promise<LLMGuidanceStudyObservability> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/research/llm-guidance-study/observability`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/research/llm-guidance-study/observability`, {
     credentials: "include", cache: "no-store", signal,
   });
   if (!response.ok) throw new StudyApiError(response.status, "Unable to load recorded study evidence.");
@@ -507,7 +508,7 @@ export class ModelRegistryApiError extends Error {
 }
 
 async function modelRegistryRequest<T>(projectId: string, suffix = "", init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/projects/${projectId}/model-registry${suffix}`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/projects/${projectId}/model-registry${suffix}`, {
     ...init, credentials: "include", cache: "no-store",
   });
   if (!response.ok) throw new ModelRegistryApiError(response.status, "Unable to load model registry evidence.");
@@ -555,7 +556,7 @@ export class ProjectReportApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 export async function fetchProjectReport(projectId: string, signal?: AbortSignal): Promise<ProjectReport> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/projects/${projectId}/report`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/projects/${projectId}/report`, {
     credentials: "include", cache: "no-store", signal,
   });
   const data = await response.json().catch(() => null);
@@ -565,7 +566,7 @@ export async function fetchProjectReport(projectId: string, signal?: AbortSignal
 }
 
 export async function downloadProjectReport(projectId: string): Promise<Blob> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/projects/${projectId}/report/export`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/v1/projects/${projectId}/report/export`, {
     credentials: "include", cache: "no-store",
   });
   if (!response.ok) {

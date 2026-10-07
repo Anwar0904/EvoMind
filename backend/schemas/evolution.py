@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import field_validator, BaseModel, Field
 
 
 class EvolutionRunCreate(BaseModel):
@@ -91,6 +91,12 @@ class EvolutionRunResponse(BaseModel):
     stop_reason: str | None
     last_error: str | None
 
+    @field_validator("last_error")
+    @classmethod
+    def safe_last_error(cls, value):
+        return "The task could not complete. Review the configuration and try again." if value else value
+
+
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
@@ -109,6 +115,12 @@ class EvolutionJobResponse(BaseModel):
     attempt_count: int
     max_attempts: int
     last_error: str | None
+
+    @field_validator("last_error")
+    @classmethod
+    def safe_last_error(cls, value):
+        return "The task could not complete. Review the configuration and try again." if value else value
+
     created_at: datetime
     finished_at: datetime | None
 
@@ -135,6 +147,12 @@ class EvolutionProgressResponse(BaseModel):
 
     stop_reason: str | None
     error: str | None
+
+    @field_validator("error")
+    @classmethod
+    def safe_error(cls, value):
+        return "The task could not complete. Review the configuration and try again." if value else value
+
 
 
 class EvolutionBestCandidateResponse(BaseModel):
@@ -171,3 +189,8 @@ class EvolutionResultResponse(BaseModel):
     ]
 
     error: str | None
+
+    @field_validator("error")
+    @classmethod
+    def safe_error(cls, value):
+        return "The task could not complete. Review the configuration and try again." if value else value

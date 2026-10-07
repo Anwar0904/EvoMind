@@ -2520,3 +2520,22 @@ Docker integration testing verified:
 - bounded retry behavior
 
 The Docker configuration is intended as a reproducible development and demonstration deployment baseline. Public production deployment still requires TLS termination, production-grade secrets, database backup strategy, and appropriate network controls.
+
+## Public/private authentication boundary
+
+Public pages are Home, Sign In, and Register. The Next.js 16 proxy verifies private
+page sessions against FastAPI `/auth/me` without sharing JWT signing secrets.
+Project subpages also receive an owner-scoped API lookup before page streaming,
+so foreign projects return HTTP 404. A small client boundary verifies once on
+private navigation, including prefetched routes, before mounting application UI;
+Account and private navigation consume its user context. Every private API still
+independently authenticates and resolves ownership. Centralized browser fetching
+handles expired sessions with full navigation to a safe return-to Sign In URL.
+
+HTTP boundary hardening adds mutation-origin checks, explicit trusted hosts,
+non-cacheable private responses, safe error serialization, and a persistent
+SQLite authentication limiter for a single host/local volume. Production Compose
+removes the database port and requires explicit production security settings.
+See [SECURITY.md](SECURITY.md) and [DEPLOYMENT.md](DEPLOYMENT.md) for limitations
+and operational requirements. Research algorithms, contracts, and worker execution
+logic are unchanged.

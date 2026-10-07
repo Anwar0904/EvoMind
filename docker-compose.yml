@@ -9,7 +9,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-evomind}
 
     ports:
-      - "${POSTGRES_HOST_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
 
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -45,6 +45,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-["localhost","127.0.0.1","api","testserver"]}
 
     depends_on:
       postgres:
@@ -83,6 +84,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-["localhost","127.0.0.1","api","testserver"]}
 
       DATASET_STORAGE_PATH: datasets/uploads
       MAX_DATASET_UPLOAD_MB: ${MAX_DATASET_UPLOAD_MB:-25}
@@ -108,7 +110,7 @@ services:
         condition: service_completed_successfully
 
     ports:
-      - "${API_HOST_PORT:-8000}:8000"
+      - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
 
     volumes: &backend-volumes
       - datasets-data:/app/datasets
@@ -197,13 +199,15 @@ services:
 
     environment:
       NODE_ENV: production
+      API_INTERNAL_URL: http://api:8000
+      AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-evomind_access_token}
 
     depends_on:
       api:
         condition: service_healthy
 
     ports:
-      - "${FRONTEND_HOST_PORT:-3000}:3000"
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-3000}:3000"
 
     healthcheck:
       test:

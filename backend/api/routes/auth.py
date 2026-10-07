@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.api.dependencies import get_current_user
 from backend.core.config import settings
+from backend.core.auth_rate_limit import require_auth_capacity
 from backend.core.security import create_access_token
 from backend.database.dependencies import get_db
 from backend.models.user import User
@@ -37,6 +38,7 @@ def _disable_auth_caching(response: Response) -> None:
 
 @router.post(
     "/register",
+    dependencies=[Depends(require_auth_capacity)],
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -54,7 +56,7 @@ def register(
     if existing_user is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists",
+            detail="Unable to create account with these details",
         )
 
     try:
@@ -69,12 +71,13 @@ def register(
 
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists",
+            detail="Unable to create account with these details",
         ) from exc
 
 
 @router.post(
     "/login",
+    dependencies=[Depends(require_auth_capacity)],
     response_model=UserResponse,
 )
 def login(

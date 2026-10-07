@@ -193,7 +193,7 @@ def get_evolution_progress_route(
     except RuntimeError as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Stored research evidence failed contract verification.",
         ) from exc
 
 
@@ -232,7 +232,7 @@ def get_evolution_result_route(
     except RuntimeError as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Stored research evidence failed contract verification.",
         ) from exc
 
 
@@ -258,7 +258,7 @@ def get_agent_observability_route(
         ) from exc
     except AgentObservabilityError as exc:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc),
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Stored research evidence failed contract verification.",
         ) from exc
     except ValueError as exc:
         # A corrupt persisted record is an internal integrity error, not bad input.

@@ -43,7 +43,7 @@ def register_model_route(
     except ModelRegistrationUnavailable as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ModelRegistrationInvalid as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Persisted model evidence failed research-contract verification.") from exc
 
 
 @router.get("", response_model=list[RegisteredModelResponse])

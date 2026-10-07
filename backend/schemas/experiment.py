@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import field_validator, BaseModel, ConfigDict, Field
 
 
 class ResourceLimitsRequest(BaseModel):
@@ -75,6 +75,12 @@ class ExperimentErrorResponse(BaseModel):
     code: str
     message: str
 
+    @field_validator("message")
+    @classmethod
+    def safe_message(cls, value):
+        return "The task could not complete. Review the configuration and try again." if value else value
+
+
 
 class ExperimentTerminalResultResponse(BaseModel):
     schema_version: str
@@ -104,3 +110,8 @@ class ExperimentResultEnvelopeResponse(BaseModel):
     result: ExperimentTerminalResultResponse | None
 
     job_error: str | None
+
+    @field_validator("job_error")
+    @classmethod
+    def safe_job_error(cls, value):
+        return "The task could not complete. Review the configuration and try again." if value else value

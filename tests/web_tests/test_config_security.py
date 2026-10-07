@@ -19,7 +19,8 @@ def base_settings(**overrides):
 
 def production(**overrides):
     return base_settings(**{'app_environment':'production','jwt_secret_key':'x'*64,
-        'cookie_secure':True,'frontend_origin':'https://app.example.com',**overrides})
+        'cookie_secure':True,'frontend_origin':'https://app.example.com',
+        'trusted_hosts':['api.example.com','api','127.0.0.1'],**overrides})
 
 
 def test_development_defaults_remain_local_friendly():
@@ -78,3 +79,29 @@ def test_cors_contains_only_the_configured_origin(origin):
 
 def test_database_configuration_is_required():
     with pytest.raises(ValidationError): Settings(_env_file=None,jwt_secret_key='x'*64)
+
+
+def test_production_requires_explicit_trusted_hosts():
+    with pytest.raises(ValidationError, match='TRUSTED_HOSTS'):
+        production(trusted_hosts=['testserver'])
+
+
+@pytest.mark.parametrize('hosts', [[], ['*'], ['*.example.com'], ['https://api.example.com'], ['api.example.com:8000']])
+def test_trusted_hosts_reject_wildcards_and_urls(hosts):
+    with pytest.raises(ValidationError, match='TRUSTED_HOSTS'):
+        base_settings(trusted_hosts=hosts)
+
+
+@pytest.mark.parametrize('secret', ['evomind-docker-development-secret-change-me-123456789', 'placeholder-secret-key-long-enough-for-32-characters'])
+def test_production_rejects_embedded_development_secrets(secret):
+    with pytest.raises(ValidationError, match='Production JWT_SECRET_KEY'):
+        production(jwt_secret_key=secret)
+
+
+def test_jwt_algorithm_has_no_fallback():
+    with pytest.raises(ValidationError): base_settings(jwt_algorithm='none')
+
+
+def test_production_database_placeholder_rejected():
+    with pytest.raises(ValidationError, match='DATABASE_URL'):
+        production(database_url='postgresql://evomind:CHANGE_ME@postgres/evomind')

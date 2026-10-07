@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Fields, score } from "@/components/evolution-view";

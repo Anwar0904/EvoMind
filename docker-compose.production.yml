@@ -1,0 +1,24 @@
+# Requires Docker Compose 2.24.4+ (!reset). TLS terminates at the deployment edge.
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong production database password}
+  migration:
+    environment:
+      APP_ENVIRONMENT: production
+      COOKIE_SECURE: "true"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set a random production JWT secret}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:?Set the HTTPS frontend origin}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:?Set a JSON array of trusted API hostnames}
+  api:
+    environment: &production-security
+      APP_ENVIRONMENT: production
+      COOKIE_SECURE: "true"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set a random production JWT secret}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:?Set the HTTPS frontend origin}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:?Set a JSON array of trusted API hostnames}
+  experiment-worker:
+    environment: *production-security
+  evolution-worker:
+    environment: *production-security

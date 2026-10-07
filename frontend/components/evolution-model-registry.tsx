@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fetchRegisteredModels, ModelRegistryApiError, registerModel, type RegisteredModel } from "@/lib/api";

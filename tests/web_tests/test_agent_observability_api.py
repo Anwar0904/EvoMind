@@ -154,6 +154,6 @@ def test_invalid_stored_evidence_returns_500(
     expected = (
         "Stored search observability evidence is invalid."
         if damage in {"schema", "accounting"}
-        else "Stored search identity differs from the evolution run."
+        else "Stored research evidence failed contract verification."
     )
     assert response.json() == {"detail": expected}

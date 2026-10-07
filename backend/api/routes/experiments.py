@@ -179,5 +179,5 @@ def get_experiment_result_route(
     except RuntimeError as exc:
         raise HTTPException(
             status_code=(status.HTTP_500_INTERNAL_SERVER_ERROR),
-            detail=str(exc),
+            detail="Stored research evidence failed contract verification.",
         ) from exc

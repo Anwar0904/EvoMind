@@ -261,8 +261,8 @@ def test_real_worker_results_and_historical_reads(
     path.write_text(json.dumps(record))
     response = client.get(url + "/result")
     assert response.status_code == 500
-    assert "identity" in response.json()["detail"]
+    assert response.json()["detail"] == "Stored research evidence failed contract verification."
     path.write_text(json.dumps({"search_id": created["search_id"]}))
     response = client.get(url + "/result")
     assert response.status_code == 500
-    assert response.json()["detail"] == "Stored evolution result violates the research contract."
+    assert response.json()["detail"] == "Stored research evidence failed contract verification."

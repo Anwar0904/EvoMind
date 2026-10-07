@@ -1,6 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { apiFetch } from "@/lib/http";
+
+import Link from "@/components/app-link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
@@ -81,7 +83,7 @@ export default function DatasetAnalysisPage() {
     setError(null);
 
     try {
-      const datasetResponse = await fetch(
+      const datasetResponse = await apiFetch(
         `${API_BASE_URL}/api/v1/projects/${params.id}/datasets/${params.datasetId}`,
         {
           credentials: "include",
@@ -116,7 +118,7 @@ export default function DatasetAnalysisPage() {
         return;
       }
 
-      const analysisResponse = await fetch(
+      const analysisResponse = await apiFetch(
         `${API_BASE_URL}/api/v1/projects/${params.id}/datasets/${params.datasetId}/versions/${version.version_number}/analyze`,
         {
           method: "POST",

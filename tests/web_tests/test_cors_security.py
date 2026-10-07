@@ -36,3 +36,13 @@ def test_unlisted_method_is_rejected():
         response=client.options('/api/v1/health',headers={'Origin':settings.frontend_origin,
             'Access-Control-Request-Method':'PUT'})
     assert response.status_code==400
+
+
+def test_unused_authorization_header_is_not_granted():
+    with TestClient(app) as client:
+        response = client.options('/api/v1/auth/login', headers={
+            'Origin': settings.frontend_origin,
+            'Access-Control-Request-Method': 'POST',
+            'Access-Control-Request-Headers': 'Authorization',
+        })
+    assert response.status_code == 400

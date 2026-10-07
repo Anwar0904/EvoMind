@@ -40,3 +40,21 @@ def evolution_run_factory(evolution_configuration):
     with SessionLocal() as db:
         db.execute(delete(EvolutionRun).where(EvolutionRun.id.in_(created)))
         db.commit()
+
+
+@pytest.fixture(autouse=True)
+def isolate_auth_rate_limits(tmp_path, monkeypatch):
+    # A test's login attempts must not consume another test's deployment quota.
+    monkeypatch.setattr(settings, "auth_rate_limit_path", str(tmp_path / "auth-limits.sqlite3"))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def shared_fixture_auth_capacity(tmp_path_factory):
+    # Module-scoped research fixtures create many accounts before per-test
+    # isolation starts. Give fixture setup its own generous quota; limiter
+    # enforcement tests explicitly set small limits and exercise 429 behavior.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(settings, "auth_rate_limit_path", str(tmp_path_factory.mktemp("auth-setup") / "limits.sqlite3"))
+        patch.setattr(settings, "auth_login_limit", 1000)
+        patch.setattr(settings, "auth_register_limit", 1000)
+        yield

@@ -1,37 +1,12 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { usePathname } from "next/navigation";
 
 const items = [
-  {
-    label: "Dashboard",
-    href: "/",
-  },
-  {
-    label: "Projects",
-    href: "/projects",
-  },
-  {
-    label: "Experiments",
-    href: "/experiments",
-  },
-  {
-    label: "Models",
-    href: "/models",
-  },
-  {
-    label: "Datasets",
-    href: "/datasets",
-  },
-  {
-    label: "Reports",
-    href: "/reports",
-  },
-  {
-    label: "Settings",
-    href: "/account",
-  },
+  { label: "Projects", href: "/projects" },
+  { label: "Research", href: "/research/llm-guidance-study" },
+  { label: "Account", href: "/account" },
 ];
 
 export default function AppSidebar() {

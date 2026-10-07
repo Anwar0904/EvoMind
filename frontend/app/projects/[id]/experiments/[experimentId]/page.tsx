@@ -1,6 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { apiFetch } from "@/lib/http";
+
+import Link from "@/components/app-link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
@@ -53,13 +55,13 @@ export default function ExperimentPage() {
   const loadExperiment = useCallback(async () => {
     try {
       const [experimentResponse, resultResponse] = await Promise.all([
-        fetch(
+        apiFetch(
           `${API_BASE_URL}/api/v1/projects/${params.id}/experiments/${params.experimentId}`,
           {
             credentials: "include",
           },
         ),
-        fetch(
+        apiFetch(
           `${API_BASE_URL}/api/v1/projects/${params.id}/experiments/${params.experimentId}/result`,
           {
             credentials: "include",

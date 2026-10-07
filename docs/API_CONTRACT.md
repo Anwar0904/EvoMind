@@ -1981,3 +1981,17 @@ Authentication endpoints return non-cacheable responses.
 CORS access is limited to configured trusted frontend origins.
 
 Application secrets, database credentials, JWT signing keys, and provider credentials must never be exposed through API responses or frontend environment variables.
+
+## Authentication boundary hardening
+
+Cookie-authenticated mutations validate the configured frontend Origin (Referer
+origin fallback). Production rejects absent origins; invalid origins return 403,
+including on login/register/logout. Registration and login enforce persistent
+single-host per-peer quotas, returning 429 with Retry-After or 503 if the limiter
+is unavailable. Defaults are 5 registrations and 10 logins per 60-second window.
+Registration conflicts retain 409 with a generic account-creation message.
+Validation responses retain error locations/messages/types but omit submitted
+`input` and exception context. Private/auth responses are no-store. Worker error
+messages are sanitized at response serialization; internal evidence failures
+return controlled messages rather than raw exceptions. Production API docs are
+disabled by default. See [SECURITY.md](SECURITY.md) for exact deployment boundaries.

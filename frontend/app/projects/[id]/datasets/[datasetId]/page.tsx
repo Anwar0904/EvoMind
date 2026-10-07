@@ -1,6 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { apiFetch } from "@/lib/http";
+
+import Link from "@/components/app-link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
@@ -44,7 +46,7 @@ export default function DatasetDetailPage() {
 
   const loadDataset = useCallback(async () => {
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/api/v1/projects/${params.id}/datasets/${params.datasetId}`,
         {
           credentials: "include",
@@ -98,7 +100,7 @@ export default function DatasetDetailPage() {
     formData.append("file", file);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/api/v1/projects/${params.id}/datasets/${params.datasetId}/versions`,
         {
           method: "POST",

@@ -1,95 +1,39 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { apiFetch } from "@/lib/http";
+import { notifySessionEnd } from "@/lib/session-events";
 
-import { API_BASE_URL, User } from "@/lib/api";
+import Link from "@/components/app-link";
+import { useState } from "react";
+import { useSessionUser } from "@/components/auth-boundary";
+
+import { API_BASE_URL } from "@/lib/api";
 
 export default function AccountPage() {
-  const router = useRouter();
-
-  const [user, setUser] = useState<User | null>(null);
-
-  const [loading, setLoading] = useState(true);
+  const user = useSessionUser();
 
   const [loggingOut, setLoggingOut] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function loadUser() {
-      try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
-          credentials: "include",
-        });
-
-        if (response.status === 401) {
-          router.replace("/login");
-          return;
-        }
-
-        if (!response.ok) {
-          setError("Unable to load account information.");
-          return;
-        }
-
-        const data: User = await response.json();
-
-        setUser(data);
-      } catch {
-        setError("Unable to connect to the EvoMind API.");
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    void loadUser();
-  }, [router]);
 
   async function logout() {
     setLoggingOut(true);
     setError(null);
 
     try {
-      await fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/v1/auth/logout`, {
         method: "POST",
         credentials: "include",
       });
 
-      router.replace("/login");
+      if (!response.ok) throw new Error("Logout failed");
+      notifySessionEnd("logout");
+      window.location.replace("/");
     } catch {
       setError("Unable to sign out right now.");
 
       setLoggingOut(false);
     }
-  }
-
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-[#070b16] text-white">
-        <header className="border-b border-white/[0.05] bg-[#080d18]/95">
-          <div className="mx-auto flex h-[72px] max-w-[1240px] items-center px-6 lg:px-8">
-            <Link href="/" className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-violet-400/30 bg-violet-500/10 text-sm font-semibold text-violet-300">
-                E
-              </div>
-
-              <span className="font-semibold tracking-tight">EvoMind</span>
-            </Link>
-          </div>
-        </header>
-
-        <section className="mx-auto max-w-5xl px-6 py-12">
-          <div className="animate-pulse">
-            <div className="h-3 w-24 rounded bg-violet-400/10" />
-            <div className="mt-4 h-10 w-56 rounded bg-white/[0.05]" />
-            <div className="mt-3 h-4 w-80 rounded bg-white/[0.035]" />
-            <div className="mt-10 h-[280px] rounded-xl border border-white/[0.06] bg-[#0b1120]" />
-          </div>
-        </section>
-      </main>
-    );
   }
 
   return (
@@ -105,7 +49,7 @@ export default function AccountPage() {
           </Link>
 
           <nav className="hidden items-center gap-8 text-xs text-slate-500 md:flex">
-            <Link href="/" className="transition hover:text-white">
+            <Link href="/projects" className="transition hover:text-white">
               Dashboard
             </Link>
 
@@ -113,9 +57,8 @@ export default function AccountPage() {
               Projects
             </Link>
 
-            <span className="cursor-default text-slate-700">Models</span>
+            <Link href="/research/llm-guidance-study">Research</Link>
 
-            <span className="cursor-default text-slate-700">Docs</span>
           </nav>
 
           <div className="flex h-8 w-8 items-center justify-center rounded-full border border-violet-400/20 bg-violet-500/10 text-[10px] font-semibold text-violet-200">

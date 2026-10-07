@@ -28,7 +28,9 @@ def safe_original_filename(
             "Uploaded file must have a filename."
         )
 
-    safe_name = Path(filename).name
+    safe_name = Path(filename.replace("\\", "/")).name
+    if any(ord(character) < 32 or ord(character) == 127 for character in safe_name):
+        raise DatasetStorageError("Uploaded filename contains invalid characters.")
 
     if not safe_name.lower().endswith(".csv"):
         raise DatasetStorageError(

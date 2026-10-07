@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:auth": "node tests/auth-navigation.test.mjs",
+    "test:security-browser": "node tests/security-browser.mjs"
   },
   "dependencies": {
     "next": "16.3.6",

@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/http";
+
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
@@ -106,7 +108,7 @@ export default function ConfigureSearchPage() {
     setError(null);
 
     try {
-      const datasetResponse = await fetch(
+      const datasetResponse = await apiFetch(
         `${API_BASE_URL}/api/v1/projects/${params.id}/datasets/${params.datasetId}`,
         {
           credentials: "include",
@@ -139,7 +141,7 @@ export default function ConfigureSearchPage() {
         return;
       }
 
-      const analysisResponse = await fetch(
+      const analysisResponse = await apiFetch(
         `${API_BASE_URL}/api/v1/projects/${params.id}/datasets/${params.datasetId}/versions/${version.version_number}/analyze`,
         {
           method: "POST",
@@ -266,7 +268,7 @@ export default function ConfigureSearchPage() {
     setError(null);
 
     try {
-      const configurationResponse = await fetch(
+      const configurationResponse = await apiFetch(
         `${API_BASE_URL}/api/v1/projects/${params.id}/research-configurations`,
         {
           method: "POST",
@@ -325,7 +327,7 @@ export default function ConfigureSearchPage() {
         return;
       }
 
-      const experimentResponse = await fetch(
+      const experimentResponse = await apiFetch(
         `${API_BASE_URL}/api/v1/projects/${params.id}/experiments`,
         {
           method: "POST",

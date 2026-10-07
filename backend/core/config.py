@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     database_url: str
 
     jwt_secret_key: str
-    jwt_algorithm: str = "HS256"
+    jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = 60
 
     dataset_storage_path: str = "datasets/uploads"
@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
 
     frontend_origin: str = "http://localhost:3000"
+    trusted_hosts: list[str] = ["localhost", "127.0.0.1", "testserver", "api"]
+    api_docs_enabled: bool | None = None
+    auth_rate_limit_path: str = "artifacts/security/auth-limits.sqlite3"
+    auth_login_limit: int = 10
+    auth_register_limit: int = 5
+    auth_rate_window_seconds: int = 60
 
     @model_validator(mode="after")
     def validate_security_configuration(self):
@@ -60,10 +66,21 @@ class Settings(BaseSettings):
             valid_origin = False
         if not valid_origin:
             raise ValueError("FRONTEND_ORIGIN must be an HTTP or HTTPS origin without credentials, paths, queries, or fragments.")
+        if min(self.auth_login_limit, self.auth_register_limit, self.auth_rate_window_seconds) < 1:
+            raise ValueError("Authentication rate limits must be positive.")
+        if not self.trusted_hosts or any(
+            not host or "*" in host or "/" in host or ":" in host
+            or any(c.isspace() for c in host) for host in self.trusted_hosts
+        ):
+            raise ValueError("TRUSTED_HOSTS must contain explicit hostnames without ports or wildcards.")
         if self.app_environment == "production":
             secret = self.jwt_secret_key.strip()
-            if len(secret) < 32 or secret.upper().startswith("CHANGE_ME"):
+            if len(secret) < 32 or any(marker in secret.casefold() for marker in ("change_me", "change-me", "development", "placeholder")):
                 raise ValueError("Production JWT_SECRET_KEY must be at least 32 characters and must not use the example value.")
+            if "testserver" in self.trusted_hosts:
+                raise ValueError("Production TRUSTED_HOSTS must be explicitly configured.")
+            if "change_me" in self.database_url.casefold() or "change-me" in self.database_url.casefold():
+                raise ValueError("Production DATABASE_URL must not use development credentials.")
             if not self.cookie_secure:
                 raise ValueError("COOKIE_SECURE must be true in production.")
             if origin.scheme != "https":

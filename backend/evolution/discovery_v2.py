@@ -27,6 +27,7 @@ from backend.ml.data_validation import (
     validate_classification_inputs, validate_feature_columns,
 )
 from backend.ml.fingerprints import fingerprint_classification_data
+from backend.evolution.population_v2 import select_population, choose_offspring
 
 
 def encode(value):
@@ -124,7 +125,8 @@ def decode_response(text):
 def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
         client=None, seed=42, folds=3, max_fits=60, max_calls=2,
         pool_limit=10, provider_timeout=300, measured_feedback=True,
-        fit_timeout_seconds=None, deadline_at=None):
+        fit_timeout_seconds=None, deadline_at=None,
+        population_size=10, tournament_size=3):
     """Use development data ONLY. No final-test evaluation or final refit."""
     if type(measured_feedback) is not bool:
         raise ValueError("measured_feedback must be boolean")
@@ -133,9 +135,12 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
             raise ValueError("Invalid " + name)
     expired = lambda: deadline_at is not None and time.monotonic() >= deadline_at
     for value, minimum in ((seed, 0), (folds, 2), (max_fits, 1),
-                           (max_calls, 0), (pool_limit, 1)):
+                           (max_calls, 0), (pool_limit, 1),
+                           (population_size, 5), (tournament_size, 1)):
         if type(value) is not int or value < minimum:
             raise ValueError("Invalid integer control")
+    if not tournament_size <= population_size <= 720:
+        raise ValueError("Invalid population or tournament size")
     if seed > 2**32-1 or max_fits < 5*folds or pool_limit > 50:
         raise ValueError("Invalid seed, pool limit, or insufficient warm-start budget")
     if (type(provider_timeout) not in (int, float)
@@ -157,10 +162,13 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
     dataset = fingerprint_classification_data(X, y)
     splits = list(StratifiedKFold(folds, shuffle=True, random_state=seed).split(X, y))
     rng, grid = random.Random(seed), search_space()
+    evo_rng = random.Random(int(digest({"seed": seed, "stream": "evolution"}), 16))
+    pool_rng = random.Random(int(digest({"seed": seed, "stream": "pool"}), 16))
+    selection_rng = random.Random(int(digest({"seed": seed, "stream": "selection"}), 16))
     known, records, decisions = set(), [], []
     fits = calls = attempts = 0
 
-    def evaluate(spec, origin):
+    def evaluate(spec, origin, parent_ids=()):
         nonlocal fits
         if expired():
             return
@@ -195,7 +203,10 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
             except Exception as error:
                 failures.append(type(error).__name__)
         eligible = not failures and converged and len(scores) == folds
+        ancestors = {r["candidate_id"]: r["generation"] for r in records}
+        generation = 1 + max(ancestors[p] for p in parent_ids) if parent_ids else 0
         records.append(dict(candidate_id=ident, pipeline=copy.deepcopy(spec), origin=origin,
+                            parent_ids=list(parent_ids), generation=generation,
                             fold_scores=scores, errors=failures, converged=converged,
                             mean_f1=float(np.mean(scores)) if eligible else None,
                             fold_std=float(np.std(scores, ddof=1)) if eligible else None))
@@ -207,21 +218,16 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
         evaluate(rng.choice([s for s in grid if s["model"] == family]), "warm_start")
     while not expired() and fits + folds <= max_fits and len(known) < len(grid):
         unseen = [s for s in grid if digest(s) not in known]
-        eligible = [r for r in records if r["mean_f1"] is not None]
-        parent = max(eligible, key=lambda r: (r["mean_f1"], r["candidate_id"])) if eligible else None
-        if parent:
-            base = parent["pipeline"]
-            neighbors = [s for s in unseen if s["model"] == base["model"] and
-                         sum(s[k] != base[k] for k in ("imputer", "scaler", "features")) +
-                         sum(s["parameters"][k] != v for k, v in base["parameters"].items()) == 1]
-        else:
-            neighbors = []
-        chosen, origin = rng.choice(neighbors or unseen), "mutation" if neighbors else "exploration"
+        population = select_population(records, grid, size=population_size)
+        offspring = choose_offspring(population, grid, known, evo_rng, tournament_size=tournament_size)
+        chosen, origin = offspring["pipeline"], offspring["operator"]
+        parent_ids = offspring["parent_ids"]
         if attempts % 2 == 0 and mode != "evolution":
-            pool = rng.sample(unseen, min(pool_limit, len(unseen)))
+            pool = pool_rng.sample(unseen, min(pool_limit, len(unseen)))
             if mode == "random":
                 if attempts // 2 < max_calls:
-                    chosen, origin = rng.choice(pool), "random_selection"
+                    chosen, origin = selection_rng.choice(pool), "random_selection"
+                    parent_ids = []
             elif calls < max_calls:
                 feedback = [{k: r[k] for k in ("pipeline", "mean_f1", "fold_scores", "errors")}
                             for r in records[-10:]]
@@ -264,16 +270,21 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
                         if encode(proposed) != encode(parsed):
                             raise ValueError("Noncanonical proposal")
                     chosen, origin = proposed, "llm_" + mode
+                    parent_ids = []
                     decision.update(status="accepted", candidate_id=digest(chosen))
                 except Exception as error:
                     decision["error_type"] = type(error).__name__
                 decisions.append(decision)  # rejection consumes call; no retries
         attempts += 1
-        evaluate(chosen, origin)
+        evaluate(chosen, origin, parent_ids)
     eligible = [r for r in records if r["mean_f1"] is not None]
     result = dict(protocol="discovery-v2", mode=mode, seed=seed, folds=folds,
                   measured_feedback=measured_feedback,
                   fit_timeout_seconds=fit_timeout_seconds,
+                  population_size=population_size, tournament_size=tournament_size,
+                  population_ids=[r["candidate_id"] for r in select_population(records, grid, size=population_size)],
+                  evolution_policy="steady_state_family_elites_tournament_crossover_or_mutation_v1",
+                  random_streams=["warm_start", "evolution", "pool", "selection"],
                   stop_reason="deadline_exhausted" if expired() else (
                       "space_exhausted" if len(known) == len(grid) else "fit_budget_exhausted"),
                   dataset=dataset,

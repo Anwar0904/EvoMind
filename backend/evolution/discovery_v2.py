@@ -29,6 +29,7 @@ from backend.ml.data_validation import (
 from backend.ml.fingerprints import fingerprint_classification_data
 from backend.evolution.population_v2 import select_population, choose_offspring
 from backend.evolution.context_v2 import development_profile, measured_memory, FEEDBACK_POLICY
+from backend.evolution.guidance_request_v2 import request_candidate
 
 
 def encode(value):
@@ -127,7 +128,7 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
         client=None, seed=42, folds=3, max_fits=60, max_calls=2,
         pool_limit=10, provider_timeout=300, measured_feedback=True,
         fit_timeout_seconds=None, deadline_at=None,
-        population_size=10, tournament_size=3):
+        population_size=10, tournament_size=3, max_request_bytes=24000):
     """Use development data ONLY. No final-test evaluation or final refit."""
     if type(measured_feedback) is not bool:
         raise ValueError("measured_feedback must be boolean")
@@ -137,9 +138,11 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
     expired = lambda: deadline_at is not None and time.monotonic() >= deadline_at
     for value, minimum in ((seed, 0), (folds, 2), (max_fits, 1),
                            (max_calls, 0), (pool_limit, 1),
-                           (population_size, 5), (tournament_size, 1)):
+                           (population_size, 5), (tournament_size, 1), (max_request_bytes, 1)):
         if type(value) is not int or value < minimum:
             raise ValueError("Invalid integer control")
+    if max_request_bytes > 1048576:
+        raise ValueError("Request byte limit exceeds the supported maximum")
     if not tournament_size <= population_size <= 720:
         raise ValueError("Invalid population or tournament size")
     if seed > 2**32-1 or max_fits < 5*folds or pool_limit > 50:
@@ -248,37 +251,24 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
                     schema = proposal_schema(grid)
                     payload["allowed_space"] = schema
                     payload["excluded_ids"] = sorted(known)
-                prompt = encode(payload)
                 if expired():
                     break
                 call_timeout = provider_timeout
                 if deadline_at is not None:
                     call_timeout = min(call_timeout, max(.000001, deadline_at - time.monotonic()))
-                calls += 1
-                decision = dict(attempt=attempts, prompt_sha256=digest(payload), status="rejected")
-                try:
-                    response = client.generate(prompt, schema=schema,
-                                               timeout_seconds=call_timeout)
-                    parsed = decode_response(response)
-                    if mode == "pool":
-                        if not isinstance(parsed, dict) or set(parsed) != {"candidate_id"}:
-                            raise ValueError("Invalid candidate-ID response")
-                        proposed = options[parsed["candidate_id"]]
-                    else:
-                        proposed = options[digest(parsed)]
-                        if encode(proposed) != encode(parsed):
-                            raise ValueError("Noncanonical proposal")
-                    chosen, origin = proposed, "llm_" + mode
-                    parent_ids = []
-                    decision.update(status="accepted", candidate_id=digest(chosen))
-                except Exception as error:
-                    decision["error_type"] = type(error).__name__
-                decisions.append(decision)  # rejection consumes call; no retries
+                proposed, decision = request_candidate(client, payload, schema, options, known, grid,
+                    mode=mode, timeout_seconds=call_timeout, max_request_bytes=max_request_bytes,
+                    deadline_at=deadline_at)
+                calls += int(decision["provider_called"])
+                decision["attempt"] = attempts
+                if proposed is not None:
+                    chosen, origin, parent_ids = proposed, "llm_" + mode, []
+                decisions.append(decision)  # skipped requests consume no provider-call budget
         attempts += 1
         evaluate(chosen, origin, parent_ids)
     eligible = [r for r in records if r["mean_f1"] is not None]
     result = dict(protocol="discovery-v2", mode=mode, seed=seed, folds=folds,
-                  measured_feedback=measured_feedback,
+                  measured_feedback=measured_feedback, max_request_bytes=max_request_bytes,
                   dataset_summary=copy.deepcopy(context), feedback_policy=FEEDBACK_POLICY,
                   fit_timeout_seconds=fit_timeout_seconds,
                   population_size=population_size, tournament_size=tournament_size,
@@ -295,6 +285,6 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
                   best=max(eligible, key=lambda r: (r["mean_f1"], r["candidate_id"])) if eligible else None,
                   limitations=["Development CV only; no independent test result.",
                                "Durable reservations require the bounded execution wrapper.",
-                               "Proposal prompt may exceed a small model's context budget."])
+                               "Byte limits do not guarantee a model token-context fit."])
     result["result_sha256"] = digest(result)
     return result

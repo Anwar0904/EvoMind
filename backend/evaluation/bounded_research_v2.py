@@ -27,6 +27,7 @@ def implementation_hash():
         "backend/evaluation/fold_worker_v2.py",
         "backend/evolution/population_v2.py",
         "backend/evolution/context_v2.py",
+        "backend/evolution/guidance_request_v2.py",
         "backend/evaluation/study_ledger.py",
         "backend/ml/data_validation.py",
         "backend/ml/fingerprints.py",
@@ -49,9 +50,11 @@ def build_plan(X, y, *, variant, provider=None, timeout_seconds=1800, **controls
     if type(fit_timeout) not in (int, float) or not math.isfinite(fit_timeout) or fit_timeout <= 0:
         raise ValueError("Bounded plans require a positive fold timeout")
     for name, minimum in (("seed", 0), ("folds", 2), ("max_fits", 1), ("max_calls", 0), ("pool_limit", 1),
-                          ("population_size", 5), ("tournament_size", 1)):
+                          ("population_size", 5), ("tournament_size", 1), ("max_request_bytes", 1)):
         if type(options[name]) is not int or options[name] < minimum:
             raise ValueError("Invalid integer control")
+    if options["max_request_bytes"] > 1048576:
+        raise ValueError("Request byte limit exceeds the supported maximum")
     if not options["tournament_size"] <= options["population_size"] <= 720:
         raise ValueError("Invalid population or tournament size")
     if options["seed"] > 2**32-1 or options["pool_limit"] > 50 or options["max_fits"] < 5*options["folds"]:

@@ -24,6 +24,7 @@ def implementation_hash():
         "backend/evolution/discovery_v2.py",
         "backend/evaluation/research_variants_v2.py",
         "backend/evaluation/bounded_research_v2.py",
+        "backend/evaluation/fold_worker_v2.py",
         "backend/evaluation/study_ledger.py",
         "backend/ml/data_validation.py",
         "backend/ml/fingerprints.py",
@@ -37,10 +38,14 @@ def build_plan(X, y, *, variant, provider=None, timeout_seconds=1800, **controls
     if type(timeout_seconds) not in (int, float) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
         raise ValueError("Invalid whole-arm timeout")
     parameters = inspect.signature(run).parameters
-    allowed = set(parameters) - {"X", "y", "mode", "client", "measured_feedback"}
+    allowed = set(parameters) - {"X", "y", "mode", "client", "measured_feedback", "deadline_at"}
     if set(controls) - allowed or not {"numeric_columns", "categorical_columns"} <= set(controls):
         raise ValueError("Invalid or missing controls")
     options = {name: copy.deepcopy(controls.get(name, parameters[name].default)) for name in allowed}
+    options["fit_timeout_seconds"] = controls.get("fit_timeout_seconds", 30)
+    fit_timeout = options["fit_timeout_seconds"]
+    if type(fit_timeout) not in (int, float) or not math.isfinite(fit_timeout) or fit_timeout <= 0:
+        raise ValueError("Bounded plans require a positive fold timeout")
     for name, minimum in (("seed", 0), ("folds", 2), ("max_fits", 1), ("max_calls", 0), ("pool_limit", 1)):
         if type(options[name]) is not int or options[name] < minimum:
             raise ValueError("Invalid integer control")
@@ -98,7 +103,7 @@ def _write(path, value):
         os.fsync(handle.fileno())
 
 
-def _child(path, plan, X, y):
+def _child(path, plan, X, y, deadline):
     try:
         if implementation_hash() != plan["implementation_sha256"]:
             raise ValueError("Implementation changed")
@@ -106,15 +111,16 @@ def _child(path, plan, X, y):
         if plan["provider"] is not None:
             from backend.ai.factory import create_llm_client
             client = create_llm_client(**plan["provider"], timeout_seconds=plan["controls"]["provider_timeout"])
-        result = run_variant(X, y, variant=plan["variant"], client=client, **plan["controls"])
+        result = run_variant(X, y, variant=plan["variant"], client=client,
+                             deadline_at=deadline, **plan["controls"])
         _write(path, dict(status="completed", result=result))
     except Exception as error:
         _write(path, dict(status="worker_error", error_type=type(error).__name__))
 
 
 def _execute(path, plan, X, y):
-    process = mp.get_context("spawn").Process(target=_child, args=(path, plan, X, y), daemon=True)
     deadline = time.monotonic() + plan["timeout_seconds"]
+    process = mp.get_context("spawn").Process(target=_child, args=(path, plan, X, y, deadline), daemon=False)
     try:
         process.start()
         process.join(max(0, deadline - time.monotonic()))

@@ -5,6 +5,7 @@ import itertools
 import json
 import math
 import random
+import time
 import warnings
 
 import numpy as np
@@ -122,10 +123,15 @@ def decode_response(text):
 
 def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
         client=None, seed=42, folds=3, max_fits=60, max_calls=2,
-        pool_limit=10, provider_timeout=300, measured_feedback=True):
+        pool_limit=10, provider_timeout=300, measured_feedback=True,
+        fit_timeout_seconds=None, deadline_at=None):
     """Use development data ONLY. No final-test evaluation or final refit."""
     if type(measured_feedback) is not bool:
         raise ValueError("measured_feedback must be boolean")
+    for name, value in (("fit_timeout_seconds", fit_timeout_seconds), ("deadline_at", deadline_at)):
+        if value is not None and (type(value) not in (int, float) or not math.isfinite(value) or value <= 0):
+            raise ValueError("Invalid " + name)
+    expired = lambda: deadline_at is not None and time.monotonic() >= deadline_at
     for value, minimum in ((seed, 0), (folds, 2), (max_fits, 1),
                            (max_calls, 0), (pool_limit, 1)):
         if type(value) is not int or value < minimum:
@@ -156,12 +162,30 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
 
     def evaluate(spec, origin):
         nonlocal fits
+        if expired():
+            return
         ident, scores, failures, converged = digest(spec), [], [], True
         known.add(ident)  # includes failures, so they cannot be retried
         template = build(spec, numeric_columns, categorical_columns, seed)
         for train, valid in splits:
+            if expired():
+                failures.append("SearchDeadline")
+                break
             fits += 1  # count an attempted fit even if it fails
             try:
+                if fit_timeout_seconds is not None:
+                    from backend.evaluation.fold_worker_v2 import evaluate_fold
+                    timeout = fit_timeout_seconds
+                    if deadline_at is not None:
+                        timeout = min(timeout, max(.000001, deadline_at - time.monotonic()))
+                    outcome = evaluate_fold(template, X.iloc[train], y.iloc[train],
+                                            X.iloc[valid], y.iloc[valid], timeout_seconds=timeout)
+                    if outcome["status"] == "completed":
+                        scores.append(outcome["score"])
+                        converged &= outcome["converged"]
+                    else:
+                        failures.append(outcome["error_type"])
+                    continue
                 with warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter("always")
                     fitted = clone(template).fit(X.iloc[train], y.iloc[train])
@@ -178,8 +202,10 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
 
     # One configuration per family, with identical warm starts across all arms.
     for family in sorted({s["model"] for s in grid}):
+        if expired():
+            break
         evaluate(rng.choice([s for s in grid if s["model"] == family]), "warm_start")
-    while fits + folds <= max_fits and len(known) < len(grid):
+    while not expired() and fits + folds <= max_fits and len(known) < len(grid):
         unseen = [s for s in grid if digest(s) not in known]
         eligible = [r for r in records if r["mean_f1"] is not None]
         parent = max(eligible, key=lambda r: (r["mean_f1"], r["candidate_id"])) if eligible else None
@@ -217,11 +243,17 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
                     schema = proposal_schema(grid)
                     payload["allowed_space"] = schema
                     payload["excluded_ids"] = sorted(known)
+                prompt = encode(payload)
+                if expired():
+                    break
+                call_timeout = provider_timeout
+                if deadline_at is not None:
+                    call_timeout = min(call_timeout, max(.000001, deadline_at - time.monotonic()))
                 calls += 1
                 decision = dict(attempt=attempts, prompt_sha256=digest(payload), status="rejected")
                 try:
-                    response = client.generate(encode(payload), schema=schema,
-                                               timeout_seconds=provider_timeout)
+                    response = client.generate(prompt, schema=schema,
+                                               timeout_seconds=call_timeout)
                     parsed = decode_response(response)
                     if mode == "pool":
                         if not isinstance(parsed, dict) or set(parsed) != {"candidate_id"}:
@@ -241,6 +273,9 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
     eligible = [r for r in records if r["mean_f1"] is not None]
     result = dict(protocol="discovery-v2", mode=mode, seed=seed, folds=folds,
                   measured_feedback=measured_feedback,
+                  fit_timeout_seconds=fit_timeout_seconds,
+                  stop_reason="deadline_exhausted" if expired() else (
+                      "space_exhausted" if len(known) == len(grid) else "fit_budget_exhausted"),
                   dataset=dataset,
                   space_sha256=digest(grid), fold_sha256=digest([
                       [a.tolist(), b.tolist()] for a, b in splits]),
@@ -248,7 +283,7 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
                   actual_calls=calls, records=records, decisions=decisions,
                   best=max(eligible, key=lambda r: (r["mean_f1"], r["candidate_id"])) if eligible else None,
                   limitations=["Development CV only; no independent test result.",
-                               "No process-level fit deadline or durable study ledger.",
+                               "Durable reservations require the bounded execution wrapper.",
                                "Proposal prompt may exceed a small model's context budget."])
     result["result_sha256"] = digest(result)
     return result

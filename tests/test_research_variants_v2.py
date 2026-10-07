@@ -24,11 +24,13 @@ class ResearchVariantTests(unittest.TestCase):
         for name, (mode, feedback) in VARIANTS.items():
             client = Client() if mode in ('pool', 'proposal') else None
             with patch('backend.evaluation.research_variants_v2.run',
-                       return_value={'actual_calls': 0, 'result_sha256': 'fixture'}) as runner:
+                       return_value={'actual_calls': 0, 'result_sha256': 'fixture'}) as runner, \
+                 patch('backend.evaluation.result_validation_v2.validate_result', return_value=True) as validator:
                 result = run_variant(None, None, variant=name, client=client)
                 self.assertEqual(runner.call_args.kwargs['mode'], mode)
                 self.assertEqual(runner.call_args.kwargs['measured_feedback'], feedback)
                 self.assertEqual(result['research_variant'], name)
+                validator.assert_called_once_with(result, None, None, variant=name, controls={})
 
     def test_other_roles_blocked_before_provider_call(self):
         client = Client()

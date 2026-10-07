@@ -73,4 +73,6 @@ def run_variant(X, y, *, variant, client=None, **controls):
                   llm_call_audit=audit,
                   isolation_scope="Direct v2 runner and its gateway; not a global provider firewall")
     result["result_sha256"] = digest(result)
+    from backend.evaluation.result_validation_v2 import validate_result
+    validate_result(result, X, y, variant=variant, controls=controls)
     return result

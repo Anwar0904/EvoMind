@@ -28,6 +28,7 @@ def implementation_hash():
         "backend/evolution/population_v2.py",
         "backend/evolution/context_v2.py",
         "backend/evolution/guidance_request_v2.py",
+        "backend/evaluation/result_validation_v2.py",
         "backend/evaluation/study_ledger.py",
         "backend/ml/data_validation.py",
         "backend/ml/fingerprints.py",
@@ -166,6 +167,8 @@ def execute_reserved(root, plan, X, y):
         if message.get("status") != "completed":
             return ledger.record_outcome(reservation, status="inconclusive", evidence=message)
         result = message["result"]
+        from backend.evaluation.result_validation_v2 import validate_result
+        validate_result(result, X, y, variant=plan["variant"], controls=plan["controls"])
         body = {k: v for k, v in result.items() if k != "result_sha256"}
         if digest(body) != result.get("result_sha256") or result.get("research_variant") != plan["variant"]:
             raise ValueError("Invalid worker result")

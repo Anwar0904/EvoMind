@@ -178,6 +178,7 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
         nonlocal fits
         if expired():
             return
+        fits_before = fits
         ident, scores, failures, converged = digest(spec), [], [], True
         known.add(ident)  # includes failures, so they cannot be retried
         template = build(spec, numeric_columns, categorical_columns, seed)
@@ -213,6 +214,8 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
         generation = 1 + max(ancestors[p] for p in parent_ids) if parent_ids else 0
         records.append(dict(candidate_id=ident, pipeline=copy.deepcopy(spec), origin=origin,
                             parent_ids=list(parent_ids), generation=generation,
+                            fold_attempts=fits-fits_before,
+                            search_attempt=None if origin == "warm_start" else attempts-1,
                             fold_scores=scores, errors=failures, converged=converged,
                             mean_f1=float(np.mean(scores)) if eligible else None,
                             fold_std=float(np.std(scores, ddof=1)) if eligible else None))
@@ -269,6 +272,7 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
     eligible = [r for r in records if r["mean_f1"] is not None]
     result = dict(protocol="discovery-v2", mode=mode, seed=seed, folds=folds,
                   measured_feedback=measured_feedback, max_request_bytes=max_request_bytes,
+                  pool_limit=pool_limit, provider_timeout=provider_timeout,
                   dataset_summary=copy.deepcopy(context), feedback_policy=FEEDBACK_POLICY,
                   fit_timeout_seconds=fit_timeout_seconds,
                   population_size=population_size, tournament_size=tournament_size,

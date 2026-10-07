@@ -122,8 +122,10 @@ def decode_response(text):
 
 def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
         client=None, seed=42, folds=3, max_fits=60, max_calls=2,
-        pool_limit=10, provider_timeout=300):
+        pool_limit=10, provider_timeout=300, measured_feedback=True):
     """Use development data ONLY. No final-test evaluation or final refit."""
+    if type(measured_feedback) is not bool:
+        raise ValueError("measured_feedback must be boolean")
     for value, minimum in ((seed, 0), (folds, 2), (max_fits, 1),
                            (max_calls, 0), (pool_limit, 1)):
         if type(value) is not int or value < minimum:
@@ -197,6 +199,8 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
             elif calls < max_calls:
                 feedback = [{k: r[k] for k in ("pipeline", "mean_f1", "fold_scores", "errors")}
                             for r in records[-10:]]
+                if not measured_feedback:
+                    feedback = []
                 payload = dict(protocol="discovery-v2", feedback=feedback,
                                instruction="Choose an unseen configuration to improve measured macro F1.",
                                dataset_summary=dict(rows=len(X), numeric_features=len(numeric_columns),
@@ -236,6 +240,7 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
         evaluate(chosen, origin)
     eligible = [r for r in records if r["mean_f1"] is not None]
     result = dict(protocol="discovery-v2", mode=mode, seed=seed, folds=folds,
+                  measured_feedback=measured_feedback,
                   dataset=dataset,
                   space_sha256=digest(grid), fold_sha256=digest([
                       [a.tolist(), b.tolist()] for a, b in splits]),

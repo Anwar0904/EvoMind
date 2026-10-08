@@ -6,11 +6,12 @@ from sqlalchemy.orm import Session
 from backend.models.evolution_job import EvolutionJob
 from backend.models.evolution_run import EvolutionRun
 from backend.schemas.evolution import EvolutionRunCreate
-from backend.services.experiments import (
-    get_dataset_version_for_project,
+from backend.services.datasets import get_dataset_version_for_project
+from backend.services.research_resources import (
     get_evaluation_protocol_for_project,
     get_pipeline_version_for_project,
 )
+from backend.services.evolution_jobs import get_job_for_evolution_run as get_evolution_job_for_run
 
 
 def get_evolution_run_for_project(
@@ -43,18 +44,6 @@ def list_evolution_runs_for_project(
     )
 
     return list(db.scalars(statement))
-
-
-def get_evolution_job_for_run(
-    db: Session,
-    *,
-    evolution_run_id: uuid.UUID,
-) -> EvolutionJob | None:
-    statement = select(EvolutionJob).where(
-        EvolutionJob.evolution_run_id == evolution_run_id,
-    )
-
-    return db.scalar(statement)
 
 
 def create_evolution_run(

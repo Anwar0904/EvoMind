@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/http";
+import { apiFetch, parseJsonResponse } from "@/lib/http";
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ??
   "http://localhost:8000";
@@ -351,12 +351,9 @@ async function evolutionRequest<T>(projectId: string, suffix = "", init: Request
     credentials: "include",
     cache: "no-store",
   });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new EvolutionApiError(response.status,
-      typeof data?.detail === "string" ? data.detail : "Unable to load evolution state.");
-  }
-  return data as T;
+  return parseJsonResponse<T>(response,
+    (status, message) => new EvolutionApiError(status, message),
+    "Unable to load evolution state.");
 }
 
 export const fetchEvolutionRuns = (projectId: string, signal?: AbortSignal) =>
@@ -559,10 +556,9 @@ export async function fetchProjectReport(projectId: string, signal?: AbortSignal
   const response = await apiFetch(`${API_BASE_URL}/api/v1/projects/${projectId}/report`, {
     credentials: "include", cache: "no-store", signal,
   });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) throw new ProjectReportApiError(response.status,
-    typeof data?.detail === "string" ? data.detail : "Unable to load project report.");
-  return data as ProjectReport;
+  return parseJsonResponse<ProjectReport>(response,
+    (status, message) => new ProjectReportApiError(status, message),
+    "Unable to load project report.");
 }
 
 export async function downloadProjectReport(projectId: string): Promise<Blob> {
@@ -570,9 +566,9 @@ export async function downloadProjectReport(projectId: string): Promise<Blob> {
     credentials: "include", cache: "no-store",
   });
   if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new ProjectReportApiError(response.status,
-      typeof data?.detail === "string" ? data.detail : "Unable to export project report.");
+    await parseJsonResponse<never>(response,
+      (status, message) => new ProjectReportApiError(status, message),
+      "Unable to export project report.");
   }
   return response.blob();
 }

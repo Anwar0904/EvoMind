@@ -1,10 +1,14 @@
 "use client";
 
+import { formatDateTime, formatBytes } from "@/lib/format";
+
+
+
 import { apiFetch } from "@/lib/http";
 
 import Link from "@/components/app-link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 
 import MetricCard from "@/components/metric-card";
 import PrimaryButton from "@/components/primary-button";
@@ -12,17 +16,6 @@ import StatusBadge from "@/components/status-badge";
 import WorkflowHeader from "@/components/workflow-header";
 import { API_BASE_URL, DatasetDetail } from "@/lib/api";
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 export default function DatasetDetailPage() {
   const params = useParams<{
@@ -30,7 +23,6 @@ export default function DatasetDetailPage() {
     datasetId: string;
   }>();
 
-  const router = useRouter();
 
   const [dataset, setDataset] = useState<DatasetDetail | null>(null);
 
@@ -53,11 +45,6 @@ export default function DatasetDetailPage() {
         },
       );
 
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
-
       if (response.status === 404) {
         setError("Dataset not found.");
         return;
@@ -76,7 +63,7 @@ export default function DatasetDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [params.id, params.datasetId, router]);
+  }, [params.id, params.datasetId]);
 
   useEffect(() => {
     // Initial synchronization with the persisted backend dataset state.
@@ -108,11 +95,6 @@ export default function DatasetDetailPage() {
           body: formData,
         },
       );
-
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
 
       if (!response.ok) {
         const data = await response.json();
@@ -254,7 +236,7 @@ export default function DatasetDetailPage() {
                   <p className="mt-1 text-xs text-slate-500">
                     Dataset version {latest.version_number}
                     {" · "}
-                    {new Date(latest.created_at).toLocaleString()}
+                    {formatDateTime(latest.created_at)}
                   </p>
                 </div>
 
@@ -356,7 +338,7 @@ export default function DatasetDetailPage() {
                     </div>
 
                     <span className="text-[11px] text-slate-600">
-                      {new Date(version.created_at).toLocaleString()}
+                      {formatDateTime(version.created_at)}
                     </span>
                   </div>
 

@@ -1,5 +1,9 @@
 "use client";
 
+import { getErrorMessage } from "@/lib/errors";
+
+import Spinner from "@/components/spinner";
+
 import { apiFetch } from "@/lib/http";
 
 import Link from "@/components/app-link";
@@ -12,7 +16,6 @@ import WorkflowHeader from "@/components/workflow-header";
 import { API_BASE_URL, Project } from "@/lib/api";
 import {
   fieldClass,
-  getErrorMessage,
   pageBackgroundStyle,
   panelClass,
   primaryButtonClass,
@@ -26,31 +29,6 @@ const DESCRIPTION_MAX = 2000;
 /* Small pieces                                                        */
 /* ------------------------------------------------------------------ */
 
-function Spinner() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      className="h-4 w-4 animate-spin"
-      aria-hidden="true"
-    >
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        stroke="currentColor"
-        strokeOpacity="0.3"
-        strokeWidth="3"
-      />
-      <path
-        d="M21 12a9 9 0 0 0-9-9"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 
 function formatCreated(iso: string): string | null {
   const date = new Date(iso);
@@ -143,11 +121,6 @@ export default function ProjectDetailPage() {
         },
       );
 
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
-
       if (response.status === 404) {
         setError("Project not found.");
         return;
@@ -169,7 +142,7 @@ export default function ProjectDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [params.id, router]);
+  }, [params.id]);
 
   useEffect(() => {
     // Initial synchronization with persisted project state.
@@ -280,11 +253,6 @@ export default function ProjectDetailPage() {
         },
       );
 
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
-
       if (response.status === 404) {
         setError("Project not found.");
         return;
@@ -331,11 +299,6 @@ export default function ProjectDetailPage() {
           credentials: "include",
         },
       );
-
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
 
       if (response.status === 204) {
         router.push("/projects");

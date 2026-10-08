@@ -11,3 +11,16 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
   }
   return response;
 }
+
+export async function parseJsonResponse<T>(
+  response: Response,
+  createError: (status: number, message: string) => Error,
+  fallback: string,
+): Promise<T> {
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw createError(response.status,
+      typeof data?.detail === "string" ? data.detail : fallback);
+  }
+  return data as T;
+}

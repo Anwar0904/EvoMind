@@ -11,7 +11,6 @@ from backend.data.csv_ingestion import (
 )
 from backend.ml.validation import validate_pipeline
 from backend.evaluation.splitting import split_classification_data
-from backend.models.dataset import Dataset
 from backend.models.dataset_ml_configuration import (
     DatasetMLConfiguration,
 )
@@ -26,44 +25,14 @@ from backend.schemas.research_configuration import (
     ResearchConfigurationCreateRequest,
 )
 
+from backend.services.research_resources import (
+    get_ml_configuration,
+)
+from backend.services.datasets import get_dataset_version_for_project
+
 
 class ResearchConfigurationConflictError(RuntimeError):
     """Raised when an immutable dataset configuration conflicts."""
-
-
-def get_dataset_version_for_project(
-    db: Session,
-    *,
-    project_id: uuid.UUID,
-    dataset_version_id: uuid.UUID,
-) -> DatasetVersion | None:
-    statement = (
-        select(DatasetVersion)
-        .join(
-            Dataset,
-            Dataset.id == DatasetVersion.dataset_id,
-        )
-        .where(
-            DatasetVersion.id == dataset_version_id,
-            Dataset.project_id == project_id,
-        )
-    )
-
-    return db.scalar(statement)
-
-
-def get_ml_configuration(
-    db: Session,
-    *,
-    project_id: uuid.UUID,
-    dataset_version_id: uuid.UUID,
-) -> DatasetMLConfiguration | None:
-    statement = select(DatasetMLConfiguration).where(
-        DatasetMLConfiguration.project_id == project_id,
-        DatasetMLConfiguration.dataset_version_id == dataset_version_id,
-    )
-
-    return db.scalar(statement)
 
 
 def list_pipeline_versions(

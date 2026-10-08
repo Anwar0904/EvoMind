@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.api.dependencies import (
     get_current_user,
+    require_owned_project,
 )
 from backend.database.dependencies import get_db
 from backend.models.user import User
@@ -33,35 +34,11 @@ from backend.services.evolution_runs import (
     get_evolution_run_for_project,
     list_evolution_runs_for_project,
 )
-from backend.services.projects import (
-    get_project_for_owner,
-)
 
 
 router = APIRouter(
     prefix="/projects/{project_id}/evolution-runs",
 )
-
-
-def _require_project(
-    db: Session,
-    *,
-    project_id: uuid.UUID,
-    owner_id: uuid.UUID,
-):
-    project = get_project_for_owner(
-        db,
-        project_id=project_id,
-        owner_id=owner_id,
-    )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
-
-    return project
 
 
 @router.post(
@@ -77,7 +54,7 @@ def create_evolution_run_route(
         get_current_user
     ),
 ):
-    _require_project(
+    require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
@@ -114,7 +91,7 @@ def list_evolution_runs_route(
         get_current_user
     ),
 ):
-    _require_project(
+    require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
@@ -138,7 +115,7 @@ def get_evolution_run_route(
         get_current_user
     ),
 ):
-    _require_project(
+    require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
@@ -171,7 +148,7 @@ def get_evolution_progress_route(
         get_current_user
     ),
 ):
-    _require_project(
+    require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
@@ -197,7 +174,6 @@ def get_evolution_progress_route(
         ) from exc
 
 
-
 @router.get(
     "/{evolution_run_id}/result",
     response_model=EvolutionResultResponse,
@@ -210,7 +186,7 @@ def get_evolution_result_route(
         get_current_user
     ),
 ):
-    _require_project(
+    require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
@@ -246,7 +222,7 @@ def get_agent_observability_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_project(db, project_id=project_id, owner_id=current_user.id)
+    require_owned_project(db, project_id=project_id, owner_id=current_user.id)
 
     try:
         return get_search_agent_observability(

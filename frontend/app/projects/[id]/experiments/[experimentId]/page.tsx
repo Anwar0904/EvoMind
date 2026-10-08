@@ -1,10 +1,12 @@
 "use client";
 
+import { formatDateTime } from "@/lib/format";
+
 import { apiFetch } from "@/lib/http";
 
 import Link from "@/components/app-link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 
 import MetricCard from "@/components/metric-card";
 import StatusBadge from "@/components/status-badge";
@@ -41,7 +43,6 @@ export default function ExperimentPage() {
     experimentId: string;
   }>();
 
-  const router = useRouter();
 
   const [experiment, setExperiment] = useState<Experiment | null>(null);
 
@@ -70,14 +71,6 @@ export default function ExperimentPage() {
       ]);
 
       if (
-        experimentResponse.status === 401 ||
-        resultResponse.status === 401
-      ) {
-        router.replace("/login");
-        return;
-      }
-
-      if (
         experimentResponse.status === 404 ||
         resultResponse.status === 404
       ) {
@@ -104,7 +97,7 @@ export default function ExperimentPage() {
     } finally {
       setLoading(false);
     }
-  }, [params.id, params.experimentId, router]);
+  }, [params.id, params.experimentId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -138,7 +131,7 @@ export default function ExperimentPage() {
       return null;
     }
 
-    return new Date(experiment.created_at).toLocaleString();
+    return formatDateTime(experiment.created_at);
   }, [experiment]);
 
   if (loading && !experiment) {

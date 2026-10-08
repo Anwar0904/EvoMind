@@ -1,16 +1,15 @@
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from backend.api.dependencies import get_current_user
+from backend.api.dependencies import get_current_user, require_owned_project
 from backend.database.dependencies import get_db
 from backend.models.user import User
 from backend.schemas.project_reporting import ProjectReport
 from backend.services.project_reporting import build_project_report
-from backend.services.projects import get_project_for_owner
 
 
 router = APIRouter(prefix="/projects/{project_id}/report", tags=["reporting"])
@@ -22,9 +21,7 @@ def get_project_report_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    project = get_project_for_owner(db, project_id=project_id, owner_id=current_user.id)
-    if project is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
+    project = require_owned_project(db, project_id=project_id, owner_id=current_user.id, detail="Project not found.")
     return build_project_report(db, project=project)
 
 
@@ -34,9 +31,7 @@ def export_project_report_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    project = get_project_for_owner(db, project_id=project_id, owner_id=current_user.id)
-    if project is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
+    project = require_owned_project(db, project_id=project_id, owner_id=current_user.id, detail="Project not found.")
     report = build_project_report(db, project=project)
     content = json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False, allow_nan=False)
     return Response(

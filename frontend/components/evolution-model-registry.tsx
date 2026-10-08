@@ -2,12 +2,10 @@
 
 import Link from "@/components/app-link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { fetchRegisteredModels, ModelRegistryApiError, registerModel, type RegisteredModel } from "@/lib/api";
 import { RetireModel } from "@/components/registered-model";
 
 export default function EvolutionModelRegistry({ projectId, evolutionRunId, runStatus }: { projectId: string; evolutionRunId: string; runStatus: string }) {
-  const router = useRouter();
   const [model, setModel] = useState<RegisteredModel | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -23,19 +21,17 @@ export default function EvolutionModelRegistry({ projectId, evolutionRunId, runS
         if (!controller.signal.aborted) setModel(entries.find(entry => entry.evolution_run_id === evolutionRunId) ?? null);
       } catch (cause) {
         if (controller.signal.aborted) return;
-        if (cause instanceof ModelRegistryApiError && cause.status === 401) { router.replace("/login"); return; }
         setError(cause instanceof ModelRegistryApiError && cause.status === 404 ? "Project registry is unavailable." : "Unable to load model registry state.");
       } finally { if (!controller.signal.aborted) setLoading(false); }
     }
     void load();
     return () => controller.abort();
-  }, [projectId, evolutionRunId, router, retry]);
+  }, [projectId, evolutionRunId, retry]);
   async function register() {
     setBusy(true); setError(null); setNotice(null);
     try { setModel(await registerModel(projectId, evolutionRunId)); }
     catch (cause) {
       if (cause instanceof ModelRegistryApiError) {
-        if (cause.status === 401) { router.replace("/login"); return; }
         if (cause.status === 409) { setNotice("Verified final-model evidence is unavailable for this evolution run. A validation winner alone cannot be registered."); return; }
         setError(cause.status === 404 ? "Source evolution run or project is unavailable."
           : cause.status === 500 ? "Stored model evidence is invalid or inconsistent. Registration could not be verified."

@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from backend.api.dependencies import get_current_user
+from backend.api.dependencies import get_current_user, require_owned_project
 from backend.database.dependencies import get_db
 from backend.models.user import User
 from backend.schemas.model_registry import RegisterModelRequest, RegisteredModelResponse
@@ -15,17 +15,9 @@ from backend.services.model_registry import (
     register_verified_model,
     retire_registered_model,
 )
-from backend.services.projects import get_project_for_owner
 
 
 router = APIRouter(prefix="/projects/{project_id}/model-registry", tags=["Model Registry"])
-
-
-def _require_project(db: Session, *, project_id: uuid.UUID, owner_id: uuid.UUID):
-    project = get_project_for_owner(db, project_id=project_id, owner_id=owner_id)
-    if project is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
-    return project
 
 
 @router.post("/register", response_model=RegisteredModelResponse, status_code=status.HTTP_201_CREATED)
@@ -35,7 +27,7 @@ def register_model_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_project(db, project_id=project_id, owner_id=current_user.id)
+    require_owned_project(db, project_id=project_id, owner_id=current_user.id, detail="Project not found.")
     try:
         return register_verified_model(db, project_id=project_id, evolution_run_id=request.evolution_run_id)
     except LookupError as exc:
@@ -52,7 +44,7 @@ def list_registered_models_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_project(db, project_id=project_id, owner_id=current_user.id)
+    require_owned_project(db, project_id=project_id, owner_id=current_user.id, detail="Project not found.")
     return list_registered_models_for_project(db, project_id=project_id)
 
 
@@ -63,7 +55,7 @@ def get_registered_model_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_project(db, project_id=project_id, owner_id=current_user.id)
+    require_owned_project(db, project_id=project_id, owner_id=current_user.id, detail="Project not found.")
     model = get_registered_model_for_project(db, project_id=project_id, registered_model_id=registered_model_id)
     if model is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registered model not found.")
@@ -77,7 +69,7 @@ def retire_registered_model_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_project(db, project_id=project_id, owner_id=current_user.id)
+    require_owned_project(db, project_id=project_id, owner_id=current_user.id, detail="Project not found.")
     try:
         return retire_registered_model(db, project_id=project_id, registered_model_id=registered_model_id)
     except LookupError as exc:

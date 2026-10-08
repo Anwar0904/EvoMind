@@ -1,6 +1,5 @@
 import uuid
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.data.csv_ingestion import (
@@ -12,13 +11,13 @@ from backend.experiments.resolution import (
     EvaluationConfig,
     PipelineConfig,
 )
-from backend.models.dataset import Dataset
-from backend.models.dataset_ml_configuration import (
-    DatasetMLConfiguration,
+
+from backend.services.datasets import get_dataset_version_for_project
+from backend.services.research_resources import (
+    get_evaluation_protocol_for_project,
+    get_ml_configuration,
+    get_pipeline_version_for_project,
 )
-from backend.models.dataset_version import DatasetVersion
-from backend.models.evaluation_protocol import EvaluationProtocol
-from backend.models.pipeline_version import PipelineVersion
 
 
 class SQLExperimentResolver:
@@ -61,28 +60,19 @@ class SQLExperimentResolver:
         if requested_id != self.dataset_version_id:
             raise LookupError("Dataset version does not match the experiment.")
 
-        statement = (
-            select(DatasetVersion)
-            .join(
-                Dataset,
-                Dataset.id == DatasetVersion.dataset_id,
-            )
-            .where(
-                DatasetVersion.id == requested_id,
-                Dataset.project_id == self.project_id,
-            )
+        version = get_dataset_version_for_project(
+            self.db,
+            dataset_version_id=requested_id,
+            project_id=self.project_id,
         )
-
-        version = self.db.scalar(statement)
 
         if version is None:
             raise LookupError("Dataset version not found.")
 
-        configuration = self.db.scalar(
-            select(DatasetMLConfiguration).where(
-                DatasetMLConfiguration.project_id == self.project_id,
-                DatasetMLConfiguration.dataset_version_id == requested_id,
-            )
+        configuration = get_ml_configuration(
+            self.db,
+            project_id=self.project_id,
+            dataset_version_id=requested_id,
         )
 
         if configuration is None:
@@ -134,12 +124,11 @@ class SQLExperimentResolver:
             label="pipeline version",
         )
 
-        pipeline = self.db.scalar(
-            select(PipelineVersion).where(
-                PipelineVersion.id == requested_id,
-                PipelineVersion.project_id == self.project_id,
-                PipelineVersion.dataset_version_id == self.dataset_version_id,
-            )
+        pipeline = get_pipeline_version_for_project(
+            self.db,
+            pipeline_version_id=requested_id,
+            project_id=self.project_id,
+            dataset_version_id=self.dataset_version_id,
         )
 
         if pipeline is None:
@@ -159,12 +148,11 @@ class SQLExperimentResolver:
             label="evaluation protocol",
         )
 
-        protocol = self.db.scalar(
-            select(EvaluationProtocol).where(
-                EvaluationProtocol.id == requested_id,
-                EvaluationProtocol.project_id == self.project_id,
-                EvaluationProtocol.dataset_version_id == self.dataset_version_id,
-            )
+        protocol = get_evaluation_protocol_for_project(
+            self.db,
+            evaluation_protocol_id=requested_id,
+            project_id=self.project_id,
+            dataset_version_id=self.dataset_version_id,
         )
 
         if protocol is None:

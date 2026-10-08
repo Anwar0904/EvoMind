@@ -14,7 +14,7 @@ from fastapi import (
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.api.dependencies import get_current_user
+from backend.api.dependencies import get_current_user, require_owned_project
 from backend.database.dependencies import get_db
 from backend.models.user import User
 from backend.schemas.dataset import (
@@ -31,13 +31,11 @@ from backend.services.dataset_validation import (
     validate_csv_file,
 )
 from backend.services.datasets import (
-    count_dataset_versions,
     create_dataset_version,
     create_dataset_with_version,
     dataset_version_hash_exists,
     get_dataset_for_project,
     get_dataset_version_by_number,
-    get_latest_dataset_version,
     get_next_version_number,
     list_dataset_versions,
     list_datasets_for_project,
@@ -45,9 +43,6 @@ from backend.services.datasets import (
 from backend.integrations.research_engine import (
     ResearchEngineIntegrationError,
     profile_csv_dataset,
-)
-from backend.services.projects import (
-    get_project_for_owner,
 )
 from backend.schemas.dataset import DatasetAnalysisResponse
 
@@ -87,17 +82,11 @@ async def upload_dataset(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DatasetResponse:
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     dataset_id = uuid.uuid4()
     version_id = uuid.uuid4()
@@ -166,17 +155,11 @@ def list_datasets(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[DatasetResponse]:
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     records = list_datasets_for_project(
         db,
@@ -207,17 +190,11 @@ def get_dataset(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DatasetDetailResponse:
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     dataset = get_dataset_for_project(
         db,
@@ -259,17 +236,11 @@ def get_dataset_versions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[DatasetVersionResponse]:
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     dataset = get_dataset_for_project(
         db,
@@ -306,17 +277,11 @@ def get_dataset_version(
             detail="Version number must be at least 1",
         )
 
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     dataset = get_dataset_for_project(
         db,
@@ -360,17 +325,11 @@ async def upload_dataset_version(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DatasetVersionResponse:
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     dataset = get_dataset_for_project(
         db,
@@ -488,17 +447,11 @@ def analyze_dataset_version(
             detail="Version number must be at least 1",
         )
 
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     dataset = get_dataset_for_project(
         db,

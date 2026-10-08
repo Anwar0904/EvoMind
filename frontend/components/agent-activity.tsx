@@ -1,5 +1,6 @@
 import MetricCard from "@/components/metric-card";
-import { Fields, score } from "@/components/evolution-view";
+import { Fields } from "@/components/evidence-fields";
+import { formatMetric } from "@/lib/format";
 import type { SearchAgentObservability } from "@/lib/api";
 
 const recorded = (value: number | null) => value ?? "Not recorded";
@@ -72,8 +73,8 @@ export default function AgentActivity({ activity }: { activity: SearchAgentObser
           Status: proposalLabel(proposal.proposal_status), Admission: proposal.admitted ? "Admitted to population" : "Not admitted",
           Evaluation: proposal.evaluation_status, "Pipeline ID": proposal.pipeline_id ?? "Not recorded",
           ...(proposal.error_type !== null ? { "Error Type": proposal.error_type } : {}),
-          "F1 Macro": proposal.metrics?.f1_macro == null ? "Not recorded" : score(proposal.metrics.f1_macro),
-          Accuracy: proposal.metrics?.accuracy == null ? "Not recorded" : score(proposal.metrics.accuracy),
+          "F1 Macro": proposal.metrics?.f1_macro == null ? "Not recorded" : formatMetric(proposal.metrics.f1_macro),
+          Accuracy: proposal.metrics?.accuracy == null ? "Not recorded" : formatMetric(proposal.metrics.accuracy),
           Converged: yesNo(proposal.converged),
           "First Evaluated": proposal.first_evaluated_generation === null ? "Not recorded" : `Generation ${proposal.first_evaluated_generation}`,
           "Evaluation Predates Proposal": yesNo(proposal.evaluation_predates_proposal),
@@ -90,8 +91,8 @@ export default function AgentActivity({ activity }: { activity: SearchAgentObser
       <Fields values={{
         "Pipeline ID": winner.pipeline_id ?? "Not recorded", Origin: origin,
         "LLM Ancestors": winner.llm_ancestor_proposal_ids.length, "Evaluation Recorded": yesNo(winner.evaluation_recorded),
-        "F1 Macro": winner.metrics?.f1_macro == null ? "Not recorded" : score(winner.metrics.f1_macro),
-        Accuracy: winner.metrics?.accuracy == null ? "Not recorded" : score(winner.metrics.accuracy),
+        "F1 Macro": winner.metrics?.f1_macro == null ? "Not recorded" : formatMetric(winner.metrics.f1_macro),
+        Accuracy: winner.metrics?.accuracy == null ? "Not recorded" : formatMetric(winner.metrics.accuracy),
       }} />
       <p className="mt-4 text-sm leading-6 text-slate-400">{winner.llm_ancestor_proposal_ids.length > 0
         ? "The recorded lineage of the winning pipeline contains LLM-originated ancestor proposals. Lineage records provenance, not causal evidence of improved performance."

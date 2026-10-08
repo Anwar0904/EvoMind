@@ -1,5 +1,11 @@
 "use client";
 
+import { getErrorMessage } from "@/lib/errors";
+
+import { formatBytes } from "@/lib/format";
+
+import Spinner from "@/components/spinner";
+
 import { apiFetch } from "@/lib/http";
 
 import Link from "@/components/app-link";
@@ -19,7 +25,6 @@ import WorkflowHeader from "@/components/workflow-header";
 import { API_BASE_URL, Dataset } from "@/lib/api";
 import {
   fieldClass,
-  getErrorMessage,
   pageBackgroundStyle,
   panelClass,
   primaryButtonClass,
@@ -29,17 +34,6 @@ import {
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 type CsvStats = {
   rows: number;
@@ -228,31 +222,6 @@ function CloudUploadIcon() {
   );
 }
 
-function Spinner() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      className="h-4 w-4 animate-spin"
-      aria-hidden="true"
-    >
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        stroke="currentColor"
-        strokeOpacity="0.3"
-        strokeWidth="3"
-      />
-      <path
-        d="M21 12a9 9 0 0 0-9-9"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 
 function Dot() {
   return (
@@ -296,11 +265,6 @@ export default function DatasetsPage() {
         },
       );
 
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
-
       if (response.status === 404) {
         setLoadError("Project not found.");
         return;
@@ -320,7 +284,7 @@ export default function DatasetsPage() {
     } finally {
       setLoading(false);
     }
-  }, [params.id, router]);
+  }, [params.id]);
 
   useEffect(() => {
     // Initial synchronization with the persisted backend dataset state.

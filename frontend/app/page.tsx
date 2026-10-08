@@ -1,64 +1,11 @@
 import Link from "@/components/app-link";
+import Header from "@/components/header";
 
 import { getSession } from "@/lib/session";
 
 /* ------------------------------------------------------------------ */
 /* Logo                                                                */
 /* ------------------------------------------------------------------ */
-
-function LogoMark() {
-  return (
-    <div className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-violet-400/40 bg-violet-500/10 shadow-[0_0_28px_rgba(124,58,237,0.35)]">
-      <svg
-        viewBox="0 0 32 32"
-        fill="none"
-        className="h-7 w-7"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient
-            id="brainGradient"
-            x1="5"
-            y1="5"
-            x2="27"
-            y2="27"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop stopColor="#B05CFF" />
-            <stop offset="1" stopColor="#2D9BFF" />
-          </linearGradient>
-        </defs>
-
-        {/* left lobe */}
-        <path
-          d="M15 6c-3 0-5 2-5 4.5-2 .5-3.5 2.2-3.5 4.3 0 1.4.6 2.5 1.6 3.3-.2 2.7 1.8 4.6 4.2 4.6.8 0 1.7-.2 2.7-.8V6Z"
-          stroke="url(#brainGradient)"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-        {/* right lobe */}
-        <path
-          d="M17 6c3 0 5 2 5 4.5 2 .5 3.5 2.2 3.5 4.3 0 1.4-.6 2.5-1.6 3.3.2 2.7-1.8 4.6-4.2 4.6-.8 0-1.7-.2-2.7-.8V6Z"
-          stroke="url(#brainGradient)"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-        {/* circuit lines */}
-        <path
-          d="M10.5 11h3M9 15h4.5M11 19h2.5M18.5 11h3M18.5 15H23M18.5 19H21"
-          stroke="url(#brainGradient)"
-          strokeWidth="1.1"
-          strokeLinecap="round"
-          opacity=".85"
-        />
-        <circle cx="10" cy="11" r="1" fill="#B05CFF" />
-        <circle cx="22" cy="11" r="1" fill="#4D8DFF" />
-        <circle cx="9" cy="15" r="1" fill="#B05CFF" />
-        <circle cx="23" cy="15" r="1" fill="#4D8DFF" />
-      </svg>
-    </div>
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* Isometric glass layers (right side hero visual)                     */
@@ -353,27 +300,7 @@ export default async function Home() {
       <WaveLines />
 
       {/* Header */}
-      <header className="relative z-20">
-        <div className="mx-auto flex h-20 w-full max-w-[1240px] items-center px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-3">
-            <LogoMark />
-            <span className="text-2xl font-bold tracking-tight text-white">
-              EvoMind
-            </span>
-          </Link>
-
-          <nav aria-label="Main navigation" className="ml-auto flex items-center gap-4 text-sm text-slate-200 sm:gap-8">
-            {user ? <>
-              <Link href="/projects" className="hover:text-white">Projects</Link>
-              <Link href="/research/llm-guidance-study" className="hidden hover:text-white sm:block">Research</Link>
-              <Link href="/account" aria-label="Account" className="flex h-10 w-10 items-center justify-center rounded-full border border-sky-300/20 bg-sky-900/50 font-semibold text-sky-100">{user.email.slice(0, 1).toUpperCase()}</Link>
-            </> : <>
-              <Link href="/login" className="hover:text-white">Sign In</Link>
-              <Link href="/register" className="ev-primary-button px-4 py-2.5">Start for Free</Link>
-            </>}
-          </nav>
-        </div>
-      </header>
+      <Header user={user} />
 
       {/* Hero + capabilities */}
       <section className="relative z-10 mx-auto flex w-full max-w-[1240px] flex-1 flex-col px-6 pb-10 lg:px-8">
@@ -401,7 +328,12 @@ export default async function Home() {
               >
                 {user ? "Create Project" : "Start for Free"}
               </Link>
-              <Link href={user ? "/projects" : "/login"} className="mt-4 block w-fit text-sm font-medium text-slate-200 hover:text-white">{user ? "View Projects" : "Sign In"} →</Link>
+              <Link
+                href={user ? "/projects" : "/login"}
+                className="mt-4 block w-fit text-sm font-medium text-slate-200 hover:text-white"
+              >
+                {user ? "View Projects" : "Sign In"} →
+              </Link>
             </div>
           </div>
 

@@ -4,7 +4,7 @@ import { apiFetch } from "@/lib/http";
 
 import Link from "@/components/app-link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 
 import MetricCard from "@/components/metric-card";
 import PrimaryButton from "@/components/primary-button";
@@ -68,7 +68,6 @@ export default function DatasetAnalysisPage() {
     datasetId: string;
   }>();
 
-  const router = useRouter();
 
   const [dataset, setDataset] = useState<DatasetDetail | null>(null);
 
@@ -90,10 +89,6 @@ export default function DatasetAnalysisPage() {
         },
       );
 
-      if (datasetResponse.status === 401) {
-        router.replace("/login");
-        return;
-      }
 
       if (datasetResponse.status === 404) {
         setError("Dataset not found.");
@@ -126,10 +121,6 @@ export default function DatasetAnalysisPage() {
         },
       );
 
-      if (analysisResponse.status === 401) {
-        router.replace("/login");
-        return;
-      }
 
       if (!analysisResponse.ok) {
         const data = await analysisResponse.json().catch(() => null);
@@ -151,7 +142,7 @@ export default function DatasetAnalysisPage() {
     } finally {
       setLoading(false);
     }
-  }, [params.id, params.datasetId, router]);
+  }, [params.id, params.datasetId]);
 
   useEffect(() => {
     // Synchronize this route with the persisted dataset

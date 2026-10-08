@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -5,6 +7,8 @@ from backend.core.config import settings
 from backend.core.security import decode_access_token
 from backend.database.dependencies import get_db
 from backend.models.user import User
+from backend.models.project import Project
+from backend.services.projects import get_project_for_owner
 
 
 def get_current_user(
@@ -38,3 +42,16 @@ def get_current_user(
         )
 
     return user
+
+
+def require_owned_project(
+    db: Session,
+    *,
+    project_id: uuid.UUID,
+    owner_id: uuid.UUID,
+    detail: str = "Project not found",
+) -> Project:
+    project = get_project_for_owner(db, project_id=project_id, owner_id=owner_id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
+    return project

@@ -227,3 +227,24 @@ def list_datasets_for_project(
         )
 
     return result
+
+
+def get_dataset_version_for_project(
+    db: Session,
+    *,
+    dataset_version_id: uuid.UUID,
+    project_id: uuid.UUID,
+) -> DatasetVersion | None:
+    statement = (
+        select(DatasetVersion)
+        .join(
+            Dataset,
+            Dataset.id == DatasetVersion.dataset_id,
+        )
+        .where(
+            DatasetVersion.id == dataset_version_id,
+            Dataset.project_id == project_id,
+        )
+    )
+
+    return db.scalar(statement)

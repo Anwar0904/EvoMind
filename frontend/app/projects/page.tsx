@@ -5,13 +5,12 @@ import { apiFetch } from "@/lib/http";
 import Link from "@/components/app-link";
 import { useSessionUser } from "@/components/auth-boundary";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 
 import StatusBadge from "@/components/status-badge";
 import { API_BASE_URL, Project } from "@/lib/api";
+import Header from "@/components/header";
 
 // Initials shown in the top-right avatar (same as the home page).
-
 
 type SortKey = "newest" | "oldest" | "name";
 
@@ -170,7 +169,6 @@ function ProjectCardSkeleton() {
 
 export default function ProjectsPage() {
   const sessionUser = useSessionUser();
-  const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
 
   const [projects, setProjects] = useState<Project[]>([]);
@@ -189,11 +187,6 @@ export default function ProjectsPage() {
           credentials: "include",
         });
 
-        if (response.status === 401) {
-          router.replace("/login");
-          return;
-        }
-
         if (!response.ok) {
           setError("Unable to load projects.");
           return;
@@ -210,7 +203,7 @@ export default function ProjectsPage() {
     }
 
     loadProjects();
-  }, [router, reloadKey]);
+  }, [reloadKey]);
 
   // Press "/" anywhere to jump to search.
   useEffect(() => {
@@ -299,54 +292,7 @@ export default function ProjectsPage() {
       }}
     >
       {/* Header */}
-      <header className="relative z-20 border-b border-white/[0.06]">
-        <div className="mx-auto flex h-20 w-full max-w-[1240px] items-center px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-3">
-            <LogoMark />
-            <span className="text-2xl font-bold tracking-tight text-white">
-              EvoMind
-            </span>
-          </Link>
-
-          <div className="ml-auto flex items-center gap-8 lg:gap-12">
-            <nav className="hidden items-center gap-8 text-[15px] text-slate-300 md:flex lg:gap-10">
-              <Link href="/projects" className="transition hover:text-white">
-                Dashboard
-              </Link>
-
-              <Link
-                href="/projects"
-                aria-current="page"
-                className="relative text-white after:absolute after:-bottom-[27px] after:left-0 after:h-0.5 after:w-full after:rounded-full after:bg-linear-to-r after:from-violet-400 after:to-blue-400"
-              >
-                Projects
-              </Link>
-
-              <Link
-                href="/research/llm-guidance-study"
-                className="transition hover:text-white"
-              >
-                Research Study
-              </Link>
-            </nav>
-
-            <Link
-              href="/research/llm-guidance-study"
-              className="text-xs text-violet-300 md:hidden"
-            >
-              Research Study
-            </Link>
-
-            <Link
-              href="/account"
-              aria-label="Account"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-sky-300/20 bg-sky-900/50 text-sm font-semibold text-sky-100 transition hover:bg-sky-900/70"
-            >
-              {sessionUser?.email.slice(0, 1).toUpperCase()}
-            </Link>
-          </div>
-        </div>
-      </header>
+      <Header user={sessionUser} />
 
       <section className="relative z-10 mx-auto w-full max-w-[1240px] px-6 py-10 lg:px-8 lg:py-12">
         {/* Title row */}

@@ -3,13 +3,12 @@ import uuid
 from fastapi import (
     APIRouter,
     Depends,
-    HTTPException,
     Response,
     status,
 )
 from sqlalchemy.orm import Session
 
-from backend.api.dependencies import get_current_user
+from backend.api.dependencies import get_current_user, require_owned_project
 from backend.database.dependencies import get_db
 from backend.models.user import User
 from backend.schemas.project import (
@@ -20,7 +19,6 @@ from backend.schemas.project import (
 from backend.services.projects import (
     create_project,
     delete_project,
-    get_project_for_owner,
     list_projects,
     update_project,
 )
@@ -72,17 +70,11 @@ def get_project_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     return project
 
@@ -97,17 +89,11 @@ def update_project_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     update_data = payload.model_dump(
         exclude_unset=True,
@@ -131,17 +117,11 @@ def delete_project_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     delete_project(
         db,

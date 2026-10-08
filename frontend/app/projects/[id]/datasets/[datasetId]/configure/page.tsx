@@ -15,7 +15,6 @@ import {
   Experiment,
   ResearchConfigurationCreateResponse,
   createEvolutionRun,
-  EvolutionApiError,
 } from "@/lib/api";
 
 type ModelChoice = "logistic_regression" | "random_forest";
@@ -115,10 +114,6 @@ export default function ConfigureSearchPage() {
         },
       );
 
-      if (datasetResponse.status === 401) {
-        router.replace("/login");
-        return;
-      }
 
       if (datasetResponse.status === 404) {
         setError("Dataset not found.");
@@ -149,10 +144,6 @@ export default function ConfigureSearchPage() {
         },
       );
 
-      if (analysisResponse.status === 401) {
-        router.replace("/login");
-        return;
-      }
 
       if (!analysisResponse.ok) {
         const data = await analysisResponse.json().catch(() => null);
@@ -177,7 +168,7 @@ export default function ConfigureSearchPage() {
     } finally {
       setLoading(false);
     }
-  }, [params.id, params.datasetId, router]);
+  }, [params.id, params.datasetId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -288,10 +279,6 @@ export default function ConfigureSearchPage() {
         },
       );
 
-      if (configurationResponse.status === 401) {
-        router.replace("/login");
-        return;
-      }
 
       if (!configurationResponse.ok) {
         const data = await configurationResponse.json().catch(() => null);
@@ -352,10 +339,6 @@ export default function ConfigureSearchPage() {
         },
       );
 
-      if (experimentResponse.status === 401) {
-        router.replace("/login");
-        return;
-      }
 
       if (!experimentResponse.ok) {
         const data = await experimentResponse.json().catch(() => null);
@@ -373,10 +356,6 @@ export default function ConfigureSearchPage() {
 
       router.push(`/projects/${params.id}/experiments/${experiment.id}`);
     } catch (cause) {
-      if (cause instanceof EvolutionApiError && cause.status === 401) {
-        router.replace("/login");
-        return;
-      }
       setError(cause instanceof Error ? cause.message : "Unable to connect to the EvoMind API.");
     } finally {
       setStarting(false);

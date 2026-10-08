@@ -8,7 +8,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
-from backend.api.dependencies import get_current_user
+from backend.api.dependencies import get_current_user, require_owned_project
 from backend.database.dependencies import get_db
 from backend.models.user import User
 from backend.schemas.experiment import (
@@ -22,7 +22,6 @@ from backend.services.experiments import (
     get_experiment_result_envelope,
     list_experiments_for_project,
 )
-from backend.services.projects import get_project_for_owner
 
 router = APIRouter(
     prefix="/projects/{project_id}/experiments",
@@ -40,17 +39,11 @@ def create_experiment_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     try:
         return create_experiment(
@@ -81,17 +74,11 @@ def list_experiments_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     return list_experiments_for_project(
         db,
@@ -109,17 +96,11 @@ def get_experiment_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     experiment = get_experiment_for_project(
         db,
@@ -146,17 +127,11 @@ def get_experiment_result_route(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    project = get_project_for_owner(
+    project = require_owned_project(
         db,
         project_id=project_id,
         owner_id=current_user.id,
     )
-
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
 
     experiment = get_experiment_for_project(
         db,

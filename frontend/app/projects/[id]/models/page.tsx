@@ -1,15 +1,16 @@
 "use client";
 
+import ErrorState from "@/components/error-state";
+
 import Link from "@/components/app-link";
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import MetricCard from "@/components/metric-card";
 import RegisteredModelCard from "@/components/registered-model";
 import { fetchRegisteredModels, fetchRegisteredModel, ModelRegistryApiError, type RegisteredModel } from "@/lib/api";
 
 export default function ProjectModelsPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const [entries, setEntries] = useState<{ projectId: string; models: RegisteredModel[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,13 +32,12 @@ export default function ProjectModelsPage() {
       } catch (cause) {
         if (controller.signal.aborted) return;
         setEntries(null);
-        if (cause instanceof ModelRegistryApiError && cause.status === 401) { router.replace("/login"); return; }
         setError(cause instanceof ModelRegistryApiError && cause.status === 404 ? "Project or registered model not found." : "Unable to load the model registry. Please retry.");
       } finally { if (!controller.signal.aborted) setLoading(false); }
     }
     void load();
     return () => controller.abort();
-  }, [id, router, retry]);
+  }, [id, retry]);
   const models = entries?.projectId === id ? entries.models : [];
   function updateModel(updated: RegisteredModel) {
     setEntries(current => current?.projectId === id ? { ...current, models: current.models.map(entry => entry.id === updated.id ? updated : entry) } : current);
@@ -55,7 +55,7 @@ export default function ProjectModelsPage() {
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">Verified model artifacts indexed for this project. Registration does not imply deployment or production approval.</p>
       </div><button disabled={loading} onClick={() => setRetry(value => value + 1)} className="rounded-lg border border-white/10 px-4 py-2 text-sm disabled:opacity-50">Refresh models</button></div>
       {loading && <p role="status" className="text-sm text-slate-400">Loading model registry…</p>}
-      {error && <p role="alert" className="rounded-xl border border-rose-400/20 p-5 text-sm text-rose-300">{error}</p>}
+      {error && <ErrorState>{error}</ErrorState>}
       {!loading && !error && <>
         <div className="grid gap-3 sm:grid-cols-3"><MetricCard label="Registry Entries" value={models.length} />
           <MetricCard label="Active Models" value={models.filter(entry => entry.status === "registered").length} />

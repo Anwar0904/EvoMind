@@ -1,5 +1,10 @@
 "use client";
 
+import { fieldClass } from "@/lib/ui";
+import { getErrorMessage } from "@/lib/errors";
+
+import Spinner from "@/components/spinner";
+
 import { apiFetch } from "@/lib/http";
 
 import Link from "@/components/app-link";
@@ -14,30 +19,11 @@ const DESCRIPTION_MAX = 2000;
 const STEPS = ["Project", "Dataset", "Config", "Run"];
 const CURRENT_STEP = 1;
 
-const fieldBase =
-  "w-full rounded-xl border border-blue-400/30 bg-[#0c1328] px-4 text-[15px] text-white placeholder:text-slate-500 transition focus:border-violet-400/70 focus:outline-none focus:ring-4 focus:ring-violet-500/15";
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
-function getErrorMessage(detail: unknown): string {
-  if (typeof detail === "string" && detail.trim()) return detail;
-
-  // FastAPI validation errors arrive as an array of { msg } objects.
-  if (Array.isArray(detail)) {
-    const messages = detail
-      .map((item) => {
-        const msg = (item as { msg?: unknown } | null)?.msg;
-        return typeof msg === "string" ? msg : null;
-      })
-      .filter((msg): msg is string => Boolean(msg));
-
-    if (messages.length > 0) return messages.join(" ");
-  }
-
-  return "Unable to create project.";
-}
 
 /* ------------------------------------------------------------------ */
 /* Small pieces                                                        */
@@ -60,31 +46,6 @@ function ChevronDown() {
   );
 }
 
-function Spinner() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      className="h-4 w-4 animate-spin"
-      aria-hidden="true"
-    >
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        stroke="currentColor"
-        strokeOpacity="0.3"
-        strokeWidth="3"
-      />
-      <path
-        d="M21 12a9 9 0 0 0-9-9"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 
 function WorkflowSteps() {
   return (
@@ -158,7 +119,7 @@ function FixedSelect({ id, label, value, hint, tooltip }: FixedSelectProps) {
           id={id}
           disabled
           aria-describedby={hint ? `${id}-hint` : undefined}
-          className={`${fieldBase} h-12 cursor-not-allowed appearance-none border-blue-400/20 pr-10 text-slate-200 disabled:opacity-100`}
+          className={`${fieldClass} h-12 cursor-not-allowed appearance-none border-blue-400/20 pr-10 text-slate-200 disabled:opacity-100`}
         >
           <option>{value}</option>
         </select>
@@ -225,11 +186,6 @@ export default function NewProjectPage() {
         }),
       });
 
-      if (response.status === 401) {
-        navigating = true;
-        router.replace("/login");
-        return;
-      }
 
       if (!response.ok) {
         let detail: unknown;
@@ -241,7 +197,7 @@ export default function NewProjectPage() {
           // Response body was not JSON; fall back to the generic message.
         }
 
-        setError(getErrorMessage(detail));
+        setError(getErrorMessage(detail, "Unable to create project."));
 
         return;
       }
@@ -333,7 +289,7 @@ export default function NewProjectPage() {
                     autoComplete="off"
                     maxLength={NAME_MAX}
                     placeholder="Customer Churn Optimization"
-                    className={`${fieldBase} mt-2 h-12`}
+                    className={`${fieldClass} mt-2 h-12`}
                   />
                 </div>
 
@@ -360,7 +316,7 @@ export default function NewProjectPage() {
                     maxLength={DESCRIPTION_MAX}
                     rows={3}
                     placeholder="Describe the machine-learning problem you want EvoMind to optimize."
-                    className={`${fieldBase} mt-2 min-h-[88px] resize-none py-3 leading-6`}
+                    className={`${fieldClass} mt-2 min-h-[88px] resize-none py-3 leading-6`}
                   />
                 </div>
               </div>

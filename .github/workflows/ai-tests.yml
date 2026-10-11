@@ -8,6 +8,7 @@ on:
       - 'feature/**'
     paths:
       - 'backend/**'
+      - 'scripts/**'
       - 'contracts/**'
       - 'tests/**'
       - requirements-ai.txt
@@ -22,6 +23,7 @@ on:
       - main
     paths:
       - 'backend/**'
+      - 'scripts/**'
       - 'contracts/**'
       - 'tests/**'
       - requirements-ai.txt

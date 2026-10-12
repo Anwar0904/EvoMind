@@ -10,7 +10,7 @@ from sklearn.model_selection import StratifiedKFold
 
 from backend.evolution import discovery_v2_1 as d
 from backend.evolution.context_v2 import development_profile, measured_memory, FEEDBACK_POLICY
-from backend.evolution.population_v2 import select_population, choose_offspring
+from backend.evolution.population_v2_1 import select_population, choose_offspring
 from backend.ml.fingerprints import fingerprint_classification_data
 
 
@@ -74,7 +74,7 @@ def _validate(r, X, y, variant, controls, variants):
         _require(_equal(r[name], options[name]), "control " + name)
     _require(r["feedback_policy"] == FEEDBACK_POLICY, "feedback policy")
     _require(r["allowed_llm_roles"] == (["pipeline_guidance"] if guided else []), "role isolation")
-    _require(r["evolution_policy"] == "steady_state_family_elites_tournament_crossover_or_mutation_v1" and
+    _require(r["evolution_policy"] == "steady_state_family_elites_tournament_crossover_or_mutation_sorted_parameters_v2" and
              r["random_streams"] == ["warm_start", "evolution", "pool", "selection"], "search policies")
     X, y = X.copy(deep=True), y.copy(deep=True)
     for name in options["numeric_columns"]:

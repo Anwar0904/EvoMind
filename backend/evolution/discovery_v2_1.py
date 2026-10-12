@@ -27,7 +27,7 @@ from backend.ml.data_validation import (
     validate_classification_inputs, validate_feature_columns,
 )
 from backend.ml.fingerprints import fingerprint_classification_data
-from backend.evolution.population_v2 import select_population, choose_offspring
+from backend.evolution.population_v2_1 import select_population, choose_offspring
 from backend.evolution.context_v2 import development_profile, measured_memory, FEEDBACK_POLICY
 from backend.evolution.guidance_request_v2 import request_candidate
 
@@ -279,7 +279,7 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
                   fit_timeout_seconds=fit_timeout_seconds,
                   population_size=population_size, tournament_size=tournament_size,
                   population_ids=[r["candidate_id"] for r in select_population(records, grid, size=population_size)],
-                  evolution_policy="steady_state_family_elites_tournament_crossover_or_mutation_v1",
+                  evolution_policy="steady_state_family_elites_tournament_crossover_or_mutation_sorted_parameters_v2",
                   random_streams=["warm_start", "evolution", "pool", "selection"],
                   stop_reason="deadline_exhausted" if expired() else (
                       "space_exhausted" if len(known) == len(grid) else "fit_budget_exhausted"),

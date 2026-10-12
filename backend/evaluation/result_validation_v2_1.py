@@ -161,7 +161,7 @@ def _validate(r, X, y, variant, controls, variants):
     for decision in decisions:
         _require(not set(decision)-{"attempt", "prompt_sha256", "request_sha256", "request_bytes",
                  "max_request_bytes", "response_bytes", "response_sha256", "provider_called",
-                 "status", "reason", "candidate_id", "error_type", "opportunity_index"}, "decision fields")
+                 "status", "reason", "candidate_id", "error_type", "opportunity_index", "rejected_candidate_id"}, "decision fields")
         attempt = decision["attempt"]
         _require(_integer(attempt) and attempt % 2 == 0 and attempt not in by_attempt, "decision scheduling")
         _require(not by_attempt or attempt > max(by_attempt), "decision order")
@@ -235,6 +235,14 @@ def _validate(r, X, y, variant, controls, variants):
                         _require(reason in REJECTION_REASONS and isinstance(decision["error_type"], str), "rejection reason")
                     consumed_calls += 1
                     audit_index += 1
+                if reason == "repeated_configuration":
+                    rejected_id = decision.get("rejected_candidate_id")
+                    _require(called and status == "rejected" and
+                             _hash(rejected_id) and rejected_id in known,
+                             "duplicate must reference a previously evaluated candidate")
+                else:
+                    _require("rejected_candidate_id" not in decision,
+                             "unexpected duplicate evidence")
                 if status != "accepted":
                     _require("candidate_id" not in decision, "false selection")
             else:

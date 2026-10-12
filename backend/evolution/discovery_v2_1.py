@@ -29,7 +29,7 @@ from backend.ml.data_validation import (
 from backend.ml.fingerprints import fingerprint_classification_data
 from backend.evolution.population_v2_1 import select_population, choose_offspring
 from backend.evolution.context_v2 import development_profile, measured_memory, FEEDBACK_POLICY
-from backend.evolution.guidance_request_v2 import request_candidate
+from backend.evolution.guidance_request_v2_1 import request_candidate
 
 
 def encode(value):

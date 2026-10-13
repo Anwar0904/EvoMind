@@ -12,6 +12,7 @@ from pathlib import Path
 from backend.evaluation.research_variants_v2_1 import VARIANTS, run_variant
 from backend.evaluation.study_ledger import StudyLedger
 from backend.evolution.discovery_v2_1 import digest, encode, run
+from backend.evolution.environment import current_search_environment
 from backend.ml.data_validation import validate_classification_inputs, validate_feature_columns
 from backend.ml.fingerprints import fingerprint_classification_data
 
@@ -21,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def implementation_hash():
     names = (
+        "backend/evolution/environment.py",
+        "backend/models/environment.py",
         "backend/ai/factory.py",
         "backend/ai/ollama.py",
         "backend/ai/openai_client.py",
@@ -88,6 +91,7 @@ def build_plan(X, y, *, variant, provider=None, timeout_seconds=1800, **controls
     plan = dict(protocol="bounded-research-v2.1/1.0", variant=variant, controls=options,
                 provider=copy.deepcopy(provider), timeout_seconds=timeout_seconds,
                 dataset=fingerprint_classification_data(X, y),
+                environment=copy.deepcopy(current_search_environment()),
                 implementation_sha256=implementation_hash(),
                 maximum_fits=options["max_fits"], maximum_calls=options["max_calls"] if guided else 0,
                 maximum_selection_opportunities=(0 if VARIANTS[variant][0] == "evolution"
@@ -102,6 +106,7 @@ def create_ledger(root, plans):
     for plan in plans:
         body = {k: v for k, v in plan.items() if k != "plan_sha256"}
         if (digest(body) != plan.get("plan_sha256")
+                or plan.get("environment") != current_search_environment()
                 or plan.get("implementation_sha256") != implementation_hash()
                 or plan.get("protocol") != "bounded-research-v2.1/1.0"
                 or plan.get("variant") not in VARIANTS
@@ -133,13 +138,18 @@ def _child(path, plan, X, y, deadline):
     try:
         if implementation_hash() != plan["implementation_sha256"]:
             raise ValueError("Implementation changed")
+        if plan.get("environment") != current_search_environment():
+            raise ValueError("Environment changed before worker execution")
         client = None
         if plan["provider"] is not None:
             from backend.ai.factory import create_llm_client
             client = create_llm_client(**plan["provider"], timeout_seconds=plan["controls"]["provider_timeout"])
         result = run_variant(X, y, variant=plan["variant"], client=client,
                              deadline_at=deadline, **plan["controls"])
-        _write(path, dict(status="completed", result=result))
+        environment = current_search_environment()
+        if environment != plan["environment"]:
+            raise ValueError("Environment changed during worker execution")
+        _write(path, dict(status="completed", result=result, environment=environment))
     except Exception as error:
         _write(path, dict(status="worker_error", error_type=type(error).__name__))
 
@@ -183,6 +193,9 @@ def execute_reserved(root, plan, X, y):
         message = _execute(message_path, plan, X, y)
         if message.get("status") != "completed":
             return ledger.record_outcome(reservation, status="inconclusive", evidence=message)
+        if (message.get("environment") != plan["environment"]
+                or current_search_environment() != plan["environment"]):
+            raise ValueError("Worker environment does not match plan")
         result = message["result"]
         from backend.evaluation.result_validation_v2_1 import validate_result
         validate_result(result, X, y, variant=plan["variant"], controls=plan["controls"])

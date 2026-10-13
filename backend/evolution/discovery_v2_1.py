@@ -29,6 +29,7 @@ from backend.ml.data_validation import (
 from backend.ml.fingerprints import fingerprint_classification_data
 from backend.evolution.population_v2_1 import select_population, choose_offspring
 from backend.evolution.context_v2 import development_profile, measured_memory, FEEDBACK_POLICY
+from backend.evolution.novelty_v2_1 import proposal_novelty
 from backend.evolution.guidance_request_v2_1 import request_candidate
 
 
@@ -254,6 +255,7 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
                     schema = proposal_schema(grid)
                     payload["allowed_space"] = schema
                     payload["excluded_ids"] = sorted(known)
+                    payload.update(proposal_novelty(grid, known))
                 if expired():
                     break
                 call_timeout = provider_timeout

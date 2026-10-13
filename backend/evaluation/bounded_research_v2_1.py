@@ -35,6 +35,7 @@ def implementation_hash():
         "backend/evolution/population_v2_1.py",
         "backend/evolution/context_v2.py",
         "backend/evolution/guidance_request_v2_1.py",
+        "backend/evolution/novelty_v2_1.py",
         "backend/evaluation/result_validation_v2_1.py",
         "backend/evaluation/study_ledger.py",
         "backend/ml/data_validation.py",

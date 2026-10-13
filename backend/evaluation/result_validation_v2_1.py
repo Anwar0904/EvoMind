@@ -10,6 +10,7 @@ from sklearn.model_selection import StratifiedKFold
 
 from backend.evolution import discovery_v2_1 as d
 from backend.evolution.context_v2 import development_profile, measured_memory, FEEDBACK_POLICY
+from backend.evolution.novelty_v2_1 import proposal_novelty
 from backend.evolution.population_v2_1 import select_population, choose_offspring
 from backend.ml.fingerprints import fingerprint_classification_data
 
@@ -200,6 +201,7 @@ def _validate(r, X, y, variant, controls, variants):
                     payload["candidates"] = options
                 else:
                     payload.update(allowed_space=schema, excluded_ids=sorted(known))
+                    payload.update(proposal_novelty(grid, known))
                 request = d.encode({"prompt": d.encode(payload), "schema": schema}).encode()
                 _require(decision["prompt_sha256"] == d.digest(payload) and decision["request_sha256"] == hashlib.sha256(request).hexdigest() and
                          decision["request_bytes"] == len(request) and type(decision["request_bytes"]) is int and

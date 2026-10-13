@@ -21,6 +21,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def implementation_hash():
     names = (
+        "backend/ai/factory.py",
+        "backend/ai/ollama.py",
+        "backend/ai/openai_client.py",
+        "backend/ai/anthropic_client.py",
+        "backend/ai/hosted_common.py",
+        "backend/ai/response_metadata.py",
         "backend/evolution/discovery_v2_1.py",
         "backend/evaluation/research_variants_v2_1.py",
         "backend/evaluation/bounded_research_v2_1.py",

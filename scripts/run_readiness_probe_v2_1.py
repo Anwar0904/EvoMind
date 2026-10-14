@@ -30,7 +30,8 @@ def main(argv=None):
         print('Reason:', receipt['reason'])
         print('Provider metadata:', json.dumps(receipt['provider_response_metadata'], indent=2))
     print('No GitHub push performed.')
+    return 0 if outcome.get('status') == 'completed' else 1
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

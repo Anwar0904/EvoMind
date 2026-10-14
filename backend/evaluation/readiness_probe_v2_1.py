@@ -77,8 +77,8 @@ def _fixture(mode):
                   'required': ['candidate_id'], 'additionalProperties': False}
         payload['candidates'] = options
     else:
-        schema = d.proposal_schema(grid)
-        payload.update(allowed_space=schema, excluded_ids=sorted(known))
+        schema = d.proposal_response_schema(grid, known)
+        payload.update(allowed_space=d.proposal_schema(grid), excluded_ids=sorted(known))
         payload.update(proposal_novelty(grid, known))
     return dict(payload=payload, schema=schema, options=options, known=sorted(known), grid=grid)
 

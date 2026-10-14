@@ -193,14 +193,14 @@ def _validate(r, X, y, variant, controls, variants):
                 consumed_opportunities += 1
                 options = {d.digest(s): s for s in (pool if mode == "pool" else unseen)}
                 schema = ({"type": "object", "properties": {"candidate_id": {"type": "string", "enum": list(options)}},
-                           "required": ["candidate_id"], "additionalProperties": False} if mode == "pool" else d.proposal_schema(grid))
+                           "required": ["candidate_id"], "additionalProperties": False} if mode == "pool" else d.proposal_response_schema(grid, known))
                 payload = dict(protocol="discovery-v2.1", feedback=measured_memory(prefix, grid) if feedback else [],
                     instruction="Choose an unseen configuration to improve measured macro F1.",
                     dataset_summary=profile, feedback_policy=FEEDBACK_POLICY)
                 if mode == "pool":
                     payload["candidates"] = options
                 else:
-                    payload.update(allowed_space=schema, excluded_ids=sorted(known))
+                    payload.update(allowed_space=d.proposal_schema(grid), excluded_ids=sorted(known))
                     payload.update(proposal_novelty(grid, known))
                 request = d.encode({"prompt": d.encode(payload), "schema": schema}).encode()
                 _require(decision["prompt_sha256"] == d.digest(payload) and decision["request_sha256"] == hashlib.sha256(request).hexdigest() and

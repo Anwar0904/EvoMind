@@ -29,7 +29,7 @@ from backend.ml.data_validation import (
 from backend.ml.fingerprints import fingerprint_classification_data
 from backend.evolution.population_v2_1 import select_population, choose_offspring
 from backend.evolution.context_v2 import development_profile, measured_memory, FEEDBACK_POLICY
-from backend.evolution.novelty_v2_1 import proposal_novelty
+from backend.evolution.novelty_v2_1 import proposal_novelty, proposal_response_schema
 from backend.evolution.guidance_request_v2_1 import request_candidate
 
 
@@ -252,8 +252,8 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
                         "required": ["candidate_id"], "additionalProperties": False}
                 else:
                     options = {digest(s): s for s in unseen}
-                    schema = proposal_schema(grid)
-                    payload["allowed_space"] = schema
+                    schema = proposal_response_schema(grid, known)
+                    payload["allowed_space"] = proposal_schema(grid)
                     payload["excluded_ids"] = sorted(known)
                     payload.update(proposal_novelty(grid, known))
                 if expired():

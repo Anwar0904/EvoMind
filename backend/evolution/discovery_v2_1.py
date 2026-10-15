@@ -177,12 +177,11 @@ def run(X, y, *, numeric_columns, categorical_columns, mode="evolution",
 
     def evaluate(spec, origin, parent_ids=()):
         nonlocal fits
-        if expired():
-            return
         fits_before = fits
         ident, scores, failures, converged = digest(spec), [], [], True
         known.add(ident)  # includes failures, so they cannot be retried
-        template = build(spec, numeric_columns, categorical_columns, seed)
+        # Keep selected-candidate evidence even when no fold can start.
+        template = None if expired() else build(spec, numeric_columns, categorical_columns, seed)
         for train, valid in splits:
             if expired():
                 failures.append("SearchDeadline")

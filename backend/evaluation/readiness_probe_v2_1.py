@@ -231,6 +231,19 @@ def _validate_receipt(receipt, plan):
                 type(decision['request_bytes']) is not int or decision['request_bytes'] != len(request)):
             raise ValueError('Invalid probe decision linkage')
     if receipt['status'] == 'passed_this_fixture':
+        if not isinstance(decision, dict):
+            raise ValueError('Missing accepted probe decision')
+        response_hash = decision.get('response_sha256')
+        response_bytes = decision.get('response_bytes')
+        if (decision.get('reason') != 'valid_unseen_configuration' or
+                type(response_bytes) is not int or not 0 < response_bytes <= 8192 or
+                not isinstance(response_hash, str) or len(response_hash) != 64 or
+                any(c not in '0123456789abcdef' for c in response_hash) or
+                type(decision.get('max_request_bytes')) is not int or
+                decision['max_request_bytes'] != plan['max_request_bytes'] or
+                decision['request_bytes'] > plan['max_request_bytes'] or
+                'error_type' in decision or 'rejected_candidate_id' in decision):
+            raise ValueError('Inconsistent accepted probe response evidence')
         before, after, metadata = receipt['before'], receipt['after'], receipt['provider_response_metadata']
         usage = metadata['token_usage']
         prompt, output = usage['prompt_eval_count'], usage['eval_count']

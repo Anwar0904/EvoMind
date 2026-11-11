@@ -1,5 +1,7 @@
-fastapi[standard]
+fastapi
+uvicorn
 sqlalchemy
 alembic
 psycopg[binary]
 pydantic-settings
+httpx

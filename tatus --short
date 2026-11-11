@@ -1,0 +1,400 @@
+[1mdiff --git a/README.md b/README.md[m
+[1mindex 70bad57..51e3538 100644[m
+[1m--- a/README.md[m
+[1m+++ b/README.md[m
+[36m@@ -1,2 +1,59 @@[m
+ # EvoMind[m
+[32m+[m
+ LLM-guided evolutionary framework for the automated discovery and optimization of machine learning pipelines.[m
+[32m+[m
+[32m+[m[32m## Windows setup[m
+[32m+[m
+[32m+[m[32mPython 3.13 is the version used by the project's CI; Node.js 20.9 or newer is required.[m
+[32m+[m
+[32m+[m[32mFrom the repository root, create a virtual environment and install the Python dependencies:[m
+[32m+[m
+[32m+[m[32m```powershell[m
+[32m+[m[32mpy -m venv .venv[m
+[32m+[m[32m.\.venv\Scripts\python.exe -m pip install --upgrade pip[m
+[32m+[m[32m.\.venv\Scripts\python.exe -m pip install -r requirements-web.txt -r requirements-ai.txt -r requirements-ci.txt[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32mInstall the frontend dependencies from the frontend directory:[m
+[32m+[m
+[32m+[m[32m```powershell[m
+[32m+[m[32mPush-Location frontend[m
+[32m+[m[32mnpm ci[m
+[32m+[m[32mPop-Location[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32mThe backend reads `DATABASE_URL` from the repository-root `.env` file. Create or update that file with a connection string for a running PostgreSQL database; `.env.example` shows the required variable. Apply the migrations before using database-backed endpoints:[m
+[32m+[m
+[32m+[m[32m```powershell[m
+[32m+[m[32m.\.venv\Scripts\python.exe -m alembic upgrade head[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32m## Run locally[m
+[32m+[m
+[32m+[m[32mStart the API from the repository root:[m
+[32m+[m
+[32m+[m[32m```powershell[m
+[32m+[m[32m.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32mIn another terminal, start the frontend:[m
+[32m+[m
+[32m+[m[32m```powershell[m
+[32m+[m[32mPush-Location frontend[m
+[32m+[m[32mnpm run dev[m
+[32m+[m[32mPop-Location[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32mOpen [http://localhost:3000](http://localhost:3000). The frontend uses `API_BASE_URL` from `frontend/.env.local` when set; otherwise it connects to `http://127.0.0.1:8000`.[m
+[32m+[m
+[32m+[m[32mRun the AI unit tests with:[m
+[32m+[m
+[32m+[m[32m```powershell[m
+[32m+[m[32m.\.venv\Scripts\python.exe -m unittest discover -s tests -q[m
+[32m+[m[32m```[m
+[32m+[m
+[32m+[m[32mThe API and database tests require PostgreSQL to be running and migrations applied:[m
+[32m+[m
+[32m+[m[32m```powershell[m
+[32m+[m[32m.\.venv\Scripts\python.exe -m pytest tests/test_health_api.py tests/test_database.py -q[m
+[32m+[m[32m```[m
+[1mdiff --git a/frontend/package-lock.json b/frontend/package-lock.json[m
+[1mindex 4f8879d..a6720d1 100644[m
+[1m--- a/frontend/package-lock.json[m
+[1m+++ b/frontend/package-lock.json[m
+[36m@@ -8,7 +8,7 @@[m
+       "name": "frontend",[m
+       "version": "0.1.0",[m
+       "dependencies": {[m
+[31m-        "next": "16.3.6",[m
+[32m+[m[32m        "next": "16.4.5",[m
+         "react": "19.2.8",[m
+         "react-dom": "19.2.8"[m
+       },[m
+[36m@@ -18,7 +18,7 @@[m
+         "@types/react": "^19",[m
+         "@types/react-dom": "^19",[m
+         "eslint": "^9",[m
+[31m-        "eslint-config-next": "16.3.6",[m
+[32m+[m[32m        "eslint-config-next": "16.4.5",[m
+         "tailwindcss": "^4",[m
+         "typescript": "^5"[m
+       }[m
+[36m@@ -1093,15 +1093,15 @@[m
+       }[m
+     },[m
+     "node_modules/@next/env": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/env/-/env-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-x9Vblze1EbtltQYnNH38xCPWU3TVfBd1eXqA3+w9+BTpedkkdNpAaltXlGQ/nsc1+E0mVTNrtcbX3GoO09zeLQ==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/env/-/env-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-JwSPwpdkZL5VMl2jA/q+JI8MZdweAL3xmw5/tb9y/TLtmS0YXZnmYDzSihwk8xTj1OL+WM53gTqaj96yuLp6Xw==",[m
+       "license": "MIT"[m
+     },[m
+     "node_modules/@next/eslint-plugin-next": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/eslint-plugin-next/-/eslint-plugin-next-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-jowwDX+7DOlDIjJLgTMxudw+k37QnWu1JkZLkSi9MaJBfDYcfhAPMKBhXL0idYzFN/AGg//axnOR4cLkHX/Rng==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/eslint-plugin-next/-/eslint-plugin-next-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-dNmc4y4En/34tWxaBFF2tG/R9GeiRwVPf7v8Az/Pqk8FcT4Uv0ePmrZKvWBL2nFy1QprPgJW+6XjfyV6jbRV3Q==",[m
+       "dev": true,[m
+       "license": "MIT",[m
+       "dependencies": {[m
+[36m@@ -1142,9 +1142,9 @@[m
+       }[m
+     },[m
+     "node_modules/@next/swc-darwin-arm64": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/swc-darwin-arm64/-/swc-darwin-arm64-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-E/7GEqaUkt8mk/T8v9lAnrhzR06kdq1ZBkC12F8tAMkdIadwNp3H1KqHynDHrpcTlGCUdq/qu6vUL2aYVyYBdw==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/swc-darwin-arm64/-/swc-darwin-arm64-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-W5TniBzWKASbNNwHZ/S/f1MxQUXU/LdjklVMWA0Ujbfl7SZnUzFls45hO0i/sF7Bx1jJBWp7WWmoQajXtX/O8A==",[m
+       "cpu": [[m
+         "arm64"[m
+       ],[m
+[36m@@ -1158,9 +1158,9 @@[m
+       }[m
+     },[m
+     "node_modules/@next/swc-darwin-x64": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/swc-darwin-x64/-/swc-darwin-x64-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-yBE893/nDWTlaiBD1p+qgt7NUen4U5R6FXyH0s67Npq1S3E0cVSef1WIXC2xBRgQvwAvJq6DnS6Y6PrY0cy4Ew==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/swc-darwin-x64/-/swc-darwin-x64-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-uWq4qkHapBDS1oFltWS4YxTb9pLHAtLNcpbuK6SmRsebLYZqpBML/j/C0op+50JYGTpZgVL/DWNt/6oWlamrrw==",[m
+       "cpu": [[m
+         "x64"[m
+       ],[m
+[36m@@ -1174,12 +1174,15 @@[m
+       }[m
+     },[m
+     "node_modules/@next/swc-linux-arm64-gnu": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/swc-linux-arm64-gnu/-/swc-linux-arm64-gnu-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-KJDpjBqBPYlvkivmyrp+Qys6k/7ksbqGQvRVc6ZEGfR+cjQxx+nUkJaWmNZJsmoOrqYNbaXByF8wa0lBwDhB3Q==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/swc-linux-arm64-gnu/-/swc-linux-arm64-gnu-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-FdRcyOx5u5P51mlAqLB9EXdd8jZO5fsdHtk4BAQSkqOywCsbTNN/rmw+jO7pnmjNdAtu2AG46NzbCL2FPDrrgw==",[m
+       "cpu": [[m
+         "arm64"[m
+       ],[m
+[32m+[m[32m      "libc": [[m
+[32m+[m[32m        "glibc"[m
+[32m+[m[32m      ],[m
+       "license": "MIT",[m
+       "optional": true,[m
+       "os": [[m
+[36m@@ -1190,12 +1193,15 @@[m
+       }[m
+     },[m
+     "node_modules/@next/swc-linux-arm64-musl": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/swc-linux-arm64-musl/-/swc-linux-arm64-musl-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-mqNg2K+hvWskSRb/QM+Ix412DvBsuSF0XV+frTSw5vmoucNnIlynFwKYew8D01bfATErMOM7Bujrf0BA5DRKFA==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/swc-linux-arm64-musl/-/swc-linux-arm64-musl-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-cyvmmgtRXR8aGVT86wi9Py53IlfyCx7P2fZxuAXAoTummDnhKtUyjrMeXfapqp4qgD+gT5RqyGD/VfA16jEK7Q==",[m
+       "cpu": [[m
+         "arm64"[m
+       ],[m
+[32m+[m[32m      "libc": [[m
+[32m+[m[32m        "musl"[m
+[32m+[m[32m      ],[m
+       "license": "MIT",[m
+       "optional": true,[m
+       "os": [[m
+[36m@@ -1206,12 +1212,15 @@[m
+       }[m
+     },[m
+     "node_modules/@next/swc-linux-x64-gnu": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/swc-linux-x64-gnu/-/swc-linux-x64-gnu-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-nFncBNGAYouRHjRVaITs9beZRfhX4ssVwpnvPIAbkZVH6LtGoAVlH4bJ8Cnf9SOo9bsXgPFer/GdHtEE3JNOkw==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/swc-linux-x64-gnu/-/swc-linux-x64-gnu-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-hPc+Fl+N22DAvqZHq559NmamXboOX5Lu8I5Wl0DezfrhTk1Zz21NQeYoZDmNI/NjTcrdsVxM72Fzn2lI+Q+vAw==",[m
+       "cpu": [[m
+         "x64"[m
+       ],[m
+[32m+[m[32m      "libc": [[m
+[32m+[m[32m        "glibc"[m
+[32m+[m[32m      ],[m
+       "license": "MIT",[m
+       "optional": true,[m
+       "os": [[m
+[36m@@ -1222,12 +1231,15 @@[m
+       }[m
+     },[m
+     "node_modules/@next/swc-linux-x64-musl": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/swc-linux-x64-musl/-/swc-linux-x64-musl-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-5Mf3cHDGR/Iz0ng2Bj3zUR3p5QS9YK3Hn2QiAfavFmyF48zwThAjpFoiTKNIcOHLYS4zEk+gzyJ/9deQ2ZB8yQ==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/swc-linux-x64-musl/-/swc-linux-x64-musl-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-gbACYE8IP/jlprNTpiWXHb8N9CofOzpnEwH2SrIz1dUbiJf1FbDssDupCAPeP1Taxe8mgG20sGZamJI7KFOdZw==",[m
+       "cpu": [[m
+         "x64"[m
+       ],[m
+[32m+[m[32m      "libc": [[m
+[32m+[m[32m        "musl"[m
+[32m+[m[32m      ],[m
+       "license": "MIT",[m
+       "optional": true,[m
+       "os": [[m
+[36m@@ -1238,9 +1250,9 @@[m
+       }[m
+     },[m
+     "node_modules/@next/swc-win32-arm64-msvc": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/swc-win32-arm64-msvc/-/swc-win32-arm64-msvc-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-0jkJy0C2kbrJWTk4YLa3xk80pVBpx8FCHJym7CnUfDAXe/FWv5qT7SQJbR0KuemyxaEDlEx5WT4VQJoTW+/9Qw==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/swc-win32-arm64-msvc/-/swc-win32-arm64-msvc-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-+8gj++ZMo8H20Xh2ijjNqyFk5LPLw0AC4Fs4Tq/G94rjjQXhOjN4jgSWsWKPFsyY26hfIeemJIwKtMxOsp5GBA==",[m
+       "cpu": [[m
+         "arm64"[m
+       ],[m
+[36m@@ -1254,9 +1266,9 @@[m
+       }[m
+     },[m
+     "node_modules/@next/swc-win32-x64-msvc": {[m
+[31m-      "version": "16.3.6",[m
+[31m-      "resolved": "https://registry.npmjs.org/@next/swc-win32-x64-msvc/-/swc-win32-x64-msvc-16.3.6.tgz",[m
+[31m-      "integrity": "sha512-/YXjI1e5OXcZ7YpxRwgP/1jAV/SBKTzeVKqN2mk7mLpcICsyn3Gl5+dIfDTJp70M0ccMhyMMRso4v6mPDCGepg==",[m
+[32m+[m[32m      "version": "16.4.5",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@next/swc-win32-x64-msvc/-/swc-win32-x64-msvc-16.4.5.tgz",[m
+[32m+[m[32m      "integrity": "sha512-qNZj66pYXnaWLiF9R9GUbfBdrCv7kC6TaZfIwB2KH5WPc/8pEM3nVOj8hpQhWJU8S94rlH5MPDcX15+RrgUhiw==",[m
+       "cpu": [[m
+         "x64"[m
+       ],[m
+[36m@@ -1667,17 +1679,17 @@[m
+       }[m
+     },[m
+     "node_modules/@typescript-eslint/eslint-plugin": {[m
+[31m-      "version": "8.70.1",[m
+[31m-      "resolved": "https://registry.npmjs.org/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.70.1.tgz",[m
+[31m-      "integrity": "sha512-nDNrUQ/4ruSNYbu749TRY7cfrzPtoLHEXSNBI8aaNY32LlZCajixqRf3FqcKC4p5Cam4VOHYx/t+i5+nKXvrqA==",[m
+[32m+[m[32m      "version": "8.72.2",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.72.2.tgz",[m
+[32m+[m[32m      "integrity": "sha512-222PKFXKihmFpi/pS5njoBgdAqsPhj2/GBmFbrNw8Tq8gEG9Sv+kSlKFy4u2q+mJv9ZzJgM2Gkv/bUzRZwZw5g==",[m
+       "dev": true,[m
+       "license": "MIT",[m
+       "dependencies": {[m
+         "@eslint-community/regexpp": "^4.12.2",[m
+[31m-        "@typescript-eslint/scope-manager": "8.70.1",[m
+[31m-        "@typescript-eslint/type-utils": "8.70.1",[m
+[31m-        "@typescript-eslint/utils": "8.70.1",[m
+[31m-        "@typescript-eslint/visitor-keys": "8.70.1",[m
+[32m+[m[32m        "@typescript-eslint/scope-manager": "8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/type-utils": "8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/utils": "8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/visitor-keys": "8.72.2",[m
+         "ignore": "^7.0.5",[m
+         "natural-compare": "^1.4.0",[m
+         "ts-api-utils": "^2.5.0"[m
+[36m@@ -1690,15 +1702,15 @@[m
+         "url": "https://opencollective.com/typescript-eslint"[m
+       },[m
+       "peerDependencies": {[m
+[31m-        "@typescript-eslint/parser": "^8.70.1",[m
+[32m+[m[32m        "@typescript-eslint/parser": "^8.72.2",[m
+         "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0",[m
+         "typescript": ">=4.8.4 <6.1.0"[m
+       }[m
+     },[m
+     "node_modules/@typescript-eslint/eslint-plugin/node_modules/ignore": {[m
+[31m-      "version": "7.0.10",[m
+[31m-      "resolved": "https://registry.npmjs.org/ignore/-/ignore-7.0.10.tgz",[m
+[31m-      "integrity": "sha512-HpbUakT7xp5miBUywCHf36ZEuAJNklBJDDsGpUIjMzOSmM8ELSfA9Sa/QDPeNeqeoN31u+UTCkL4klCOVvRm4Q==",[m
+[32m+[m[32m      "version": "7.0.14",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/ignore/-/ignore-7.0.14.tgz",[m
+[32m+[m[32m      "integrity": "sha512-wCBiZ77u1tuWde6G/nfOtLaCTYcFDU5yCzARzK10y+rLhzYoL7a7yEemcopcc2Mzow7gZOIjnV2ym1NYmdiJOQ==",[m
+       "dev": true,[m
+       "license": "MIT",[m
+       "engines": {[m
+[36m@@ -1706,16 +1718,16 @@[m
+       }[m
+     },[m
+     "node_modules/@typescript-eslint/parser": {[m
+[31m-      "version": "8.70.1",[m
+[31m-      "resolved": "https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.70.1.tgz",[m
+[31m-      "integrity": "sha512-nO974WLllwhSFWQXnMLj6nDGa8f0khKEz1JzpPJ1u7Vm/4X1X6ZHajpoknU4bb41vJyMB0HHVyS2GqdhWfIXZw==",[m
+[32m+[m[32m      "version": "8.72.2",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.72.2.tgz",[m
+[32m+[m[32m      "integrity": "sha512-llP+T1YuJOLlxEciP6OyQGtz5SMxyn+9LA2BvZw5RmToGVa1y4beEDVQL6Gje7T5WFYh19WREjDCN9Ev4gm5AA==",[m
+       "dev": true,[m
+       "license": "MIT",[m
+       "dependencies": {[m
+[31m-        "@typescript-eslint/scope-manager": "8.70.1",[m
+[31m-        "@typescript-eslint/types": "8.70.1",[m
+[31m-        "@typescript-eslint/typescript-estree": "8.70.1",[m
+[31m-        "@typescript-eslint/visitor-keys": "8.70.1",[m
+[32m+[m[32m        "@typescript-eslint/scope-manager": "8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/types": "8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/typescript-estree": "8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/visitor-keys": "8.72.2",[m
+         "debug": "^4.4.3"[m
+       },[m
+       "engines": {[m
+[36m@@ -1731,14 +1743,14 @@[m
+       }[m
+     },[m
+     "node_modules/@typescript-eslint/project-service": {[m
+[31m-      "version": "8.70.1",[m
+[31m-      "resolved": "https://registry.npmjs.org/@typescript-eslint/project-service/-/project-service-8.70.1.tgz",[m
+[31m-      "integrity": "sha512-62xOgboPfwc3/IgPSX/W6oQR3ZbF04194FPGUGH8HL8iLFHbt/456/8Ph1wLNUgVF+s94FlHoipBsz+v7+LMnA==",[m
+[32m+[m[32m      "version": "8.72.2",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@typescript-eslint/project-service/-/project-service-8.72.2.tgz",[m
+[32m+[m[32m      "integrity": "sha512-6y5dLTZdHhI8Eh3yIQ/bfQhRKwn5e+TpJj64o18Cngc0iW/BCrVvrr6zGYqXPnYH31u6YXAYiFh0+qxX5mybJw==",[m
+       "dev": true,[m
+       "license": "MIT",[m
+       "dependencies": {[m
+[31m-        "@typescript-eslint/tsconfig-utils": "^8.70.1",[m
+[31m-        "@typescript-eslint/types": "^8.70.1",[m
+[32m+[m[32m        "@typescript-eslint/tsconfig-utils": "^8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/types": "^8.72.2",[m
+         "debug": "^4.4.3"[m
+       },[m
+       "engines": {[m
+[36m@@ -1753,14 +1765,14 @@[m
+       }[m
+     },[m
+     "node_modules/@typescript-eslint/scope-manager": {[m
+[31m-      "version": "8.70.1",[m
+[31m-      "resolved": "https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.70.1.tgz",[m
+[31m-      "integrity": "sha512-Pa0EeSeAusQc1WbjQMac+YfenewYTBu0KjgYvkUKwhXaHUKbFog23Dm/rp0DX/6tyYOQ3Xl1a+3EcFNZynGHCw==",[m
+[32m+[m[32m      "version": "8.72.2",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.72.2.tgz",[m
+[32m+[m[32m      "integrity": "sha512-iIoMJ6/8c1/QpFNyFjU0d1YzPco4MsZjQw0k3V+vfzNWAFmUmvhlyMoYEoYYDQZXc+J6Gi1X5XcxlzW2taIIGQ==",[m
+       "dev": true,[m
+       "license": "MIT",[m
+       "dependencies": {[m
+[31m-        "@typescript-eslint/types": "8.70.1",[m
+[31m-        "@typescript-eslint/visitor-keys": "8.70.1"[m
+[32m+[m[32m        "@typescript-eslint/types": "8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/visitor-keys": "8.72.2"[m
+       },[m
+       "engines": {[m
+         "node": "^18.18.0 || ^20.9.0 || >=21.1.0"[m
+[36m@@ -1771,9 +1783,9 @@[m
+       }[m
+     },[m
+     "node_modules/@typescript-eslint/tsconfig-utils": {[m
+[31m-      "version": "8.70.1",[m
+[31m-      "resolved": "https://registry.npmjs.org/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.70.1.tgz",[m
+[31m-      "integrity": "sha512-jumze1fPI+sDOaM2TWGQdn39PDxTr7TZGeuyLkAbNyx2vtMT3uRnVKChN0hfht5V2TugphJzF6bYXvBcE09qqg==",[m
+[32m+[m[32m      "version": "8.72.2",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.72.2.tgz",[m
+[32m+[m[32m      "integrity": "sha512-+h3iCgZXuTNtoLXcnnjP12ZUHLMqoUcIHPfQrFEXTUqvb9dF8QK9b5nv5VtSo5fLkdHuks8ehbTzZj3rImAm9w==",[m
+       "dev": true,[m
+       "license": "MIT",[m
+       "engines": {[m
+[36m@@ -1788,15 +1800,15 @@[m
+       }[m
+     },[m
+     "node_modules/@typescript-eslint/type-utils": {[m
+[31m-      "version": "8.70.1",[m
+[31m-      "resolved": "https://registry.npmjs.org/@typescript-eslint/type-utils/-/type-utils-8.70.1.tgz",[m
+[31m-      "integrity": "sha512-7zKTnyvaVWqzLZHPFQtX1hVHqgkMC+WebPWakNCSyrQVbIP1AM0L0TlBZtACldIRb6PptI8Odk+jyZ5kP3B1VA==",[m
+[32m+[m[32m      "version": "8.72.2",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@typescript-eslint/type-utils/-/type-utils-8.72.2.tgz",[m
+[32m+[m[32m      "integrity": "sha512-STfkR38qIdhfkLpgtXnUjAzsNy4xouqiBO0lrVc/Wpk9Kem5/aHXUx1J8dGC16zpdYN1+yc2ILQ28er1kXX7ag==",[m
+       "dev": true,[m
+       "license": "MIT",[m
+       "dependencies": {[m
+[31m-        "@typescript-eslint/types": "8.70.1",[m
+[31m-        "@typescript-eslint/typescript-estree": "8.70.1",[m
+[31m-        "@typescript-eslint/utils": "8.70.1",[m
+[32m+[m[32m        "@typescript-eslint/types": "8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/typescript-estree": "8.72.2",[m
+[32m+[m[32m        "@typescript-eslint/utils": "8.72.2",[m
+         "debug": "^4.4.3",[m
+         "ts-api-utils": "^2.5.0"[m
+       },[m
+[36m@@ -1813,9 +1825,9 @@[m
+       }[m
+     },[m
+     "node_modules/@typescript-eslint/types": {[m
+[31m-      "version": "8.70.1",[m
+[31m-      "resolved": "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.70.1.tgz",[m
+[31m-      "integrity": "sha512-Dm1ypdhhrGCTyyehxElhgJ6kgk8MVCv5qXdoOVqPr1uqk42jX8KjrZqhROvdShczA8qrDoYiOWn1ykWlx2k81Q==",[m
+[32m+[m[32m      "version": "8.72.2",[m
+[32m+[m[32m      "resolved": "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.72.2.tgz",[m
+[32m+[m[32m      "integrity": "sha512-Xfn37OLZx03+PCU7qWx9DTv2FCRh1E6fk2+wONeNY15HXIwtcwuveaSwVpGAUptkNmPQegRxW5JyRel9T7wrog==",[m
+       "dev": true,[m
+       "license": "MIT",[m
+       "engines": {[m
+[36m@@ -1827,16 +1839,16 @@[m
+       }[m
+     },[m
+     "node_modules/@typescript-eslint/typescript-estree": {[m
+[31m-      "version": "8.70.1",[m
+[31m-      "resolved": "https://registry.npmjs.org/@typescript-eslint/typescript-estree/-/typescript-estree-8.70.1.tgz",[m
+[31m-      "integrity": "sha512-TU8PwyGN0PQJUcE96mw8eCQ44SmxGdQlJmlWakHaHQ

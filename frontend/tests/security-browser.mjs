@@ -27,11 +27,11 @@ async function ready(path, locator) {
   await locator.waitFor({ state: "visible" });
 }
 try {
-  await check("public home has public CTAs and no private navigation", async () => {
+  await check("public research landing page has no private workspace link", async () => {
     await page.goto(app);
-    assert.equal(await page.getByRole("link", { name: "Start for Free", exact: true }).count(), 2);
-    assert.equal(await page.getByRole("link", { name: "Create Project", exact: true }).count(), 0);
-    assert.equal(await page.getByRole("link", { name: "Account", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: /Explore the framework/ }).count(), 2);
+    assert.equal(await page.getByRole("link", { name: "Sign in", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("link", { name: "Open workspace", exact: true }).count(), 0);
   });
   for (const path of ["/projects", "/projects/new", "/account", "/research/llm-guidance-study", `/projects/${randomUUID()}/models`, `/projects/${randomUUID()}.svg`]) {
     await check(`signed-out route ${path.replace(/[a-f0-9-]{36}/g, "UUID")}`, async () => {
@@ -58,11 +58,11 @@ try {
     await page.waitForURL(`${app}/projects/new?from=smoke`);
     await page.locator("#name").waitFor();
   });
-  await check("signed-in home has application actions", async () => {
+  await check("signed-in landing page links to the existing workspace", async () => {
     await page.goto(app);
-    await page.getByRole("link", { name: "Create Project", exact: true }).waitFor();
-    assert.equal(await page.getByRole("link", { name: "Start for Free", exact: true }).count(), 0);
-    assert.equal(await page.getByRole("link", { name: "Account", exact: true }).count(), 1);
+    await page.getByRole("link", { name: "Open workspace", exact: true }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Sign in", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Open workspace", exact: true }).count(), 1);
   });
   await check("cookie is HttpOnly and absent from JavaScript", async () => {
     const cookie = (await owner.cookies()).find(value => value.name === "evomind_access_token");
@@ -120,7 +120,8 @@ try {
     await ready("/account", page.getByRole("button", { name: "Sign Out", exact: true }));
     await page.getByRole("button", { name: "Sign Out", exact: true }).click();
     await page.waitForURL(app + "/");
-    await page.getByRole("link", { name: "Start for Free", exact: true }).first().waitFor();
+    await page.getByRole("link", { name: "Sign in", exact: true }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Open workspace", exact: true }).count(), 0);
     assert.equal((await owner.cookies()).some(value => value.name === "evomind_access_token"), false);
     await page.goBack();
     await page.waitForURL(/\/login\?/);
@@ -130,7 +131,7 @@ try {
   });
   await check("logout clears private UI in another tab", async () => {
     await secondOwnerTab.waitForURL(app + "/");
-    await secondOwnerTab.getByRole("link", { name: "Start for Free", exact: true }).first().waitFor();
+    await secondOwnerTab.getByRole("link", { name: "Sign in", exact: true }).waitFor();
     await secondOwnerTab.close();
   });
   await check("private API 401 gives session-expired UX", async () => {

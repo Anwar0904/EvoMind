@@ -3,6 +3,7 @@ from copy import deepcopy
 from itertools import product
 from random import Random
 
+from backend.evolution.classification_families import EXTRA_GRIDS
 from backend.ml.validation import validate_pipeline
 
 
@@ -44,6 +45,10 @@ def generate_crossover(
             ("model", "hyperparameters", "max_features"),
             ("model", "hyperparameters", "class_weight"),
             ("model", "hyperparameters", "random_state"),
+        ]
+    elif model_name in EXTRA_GRIDS:
+        paths = [("preprocessing", "numeric", "scaler")] + [
+            ("model", "hyperparameters", key) for key in EXTRA_GRIDS[model_name]
         ]
     else:
         raise ValueError("Unsupported model for crossover.")

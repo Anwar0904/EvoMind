@@ -45,7 +45,7 @@ class CSVFinalInputTests(unittest.TestCase):
                     },
                     "warnings": [],
                 }
-                for index, candidate in enumerate(candidates)
+                for index, candidate in enumerate(candidates[:kwargs["max_evaluations"]])
             ]
             return {
                 "total_evaluations": 2,

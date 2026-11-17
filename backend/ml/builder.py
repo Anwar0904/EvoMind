@@ -1,4 +1,6 @@
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.svm import SVC
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -104,6 +106,18 @@ def build_pipeline(
             class_weight=parameters["class_weight"],
             random_state=int(parameters["random_state"]),
             n_jobs=1,
+        )
+    elif specification["model"]["name"] == "gradient_boosting":
+        classifier = GradientBoostingClassifier(
+            random_state=42, learning_rate=parameters["learning_rate"],
+            max_depth=int(parameters["max_depth"]), n_estimators=int(parameters["n_estimators"]),
+        )
+    elif specification["model"]["name"] == "svm":
+        classifier = SVC(kernel="rbf", probability=True, random_state=42, **parameters)
+    elif specification["model"]["name"] == "knn":
+        classifier = KNeighborsClassifier(
+            n_jobs=1, n_neighbors=int(parameters["n_neighbors"]),
+            weights=parameters["weights"], p=int(parameters["p"]),
         )
     else:
         raise ValueError("Unsupported model.")

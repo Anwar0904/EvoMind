@@ -2,6 +2,7 @@ from copy import deepcopy
 from math import isfinite
 from random import Random
 
+from backend.evolution.classification_families import EXTRA_GRIDS
 from backend.ml.validation import validate_pipeline
 
 
@@ -41,6 +42,11 @@ def generate_offspring(
             ),
             (("preprocessing", "numeric", "scaler"), ("standard", "none")),
         )
+    elif parent["model"]["name"] in EXTRA_GRIDS:
+        choices = [
+            (("model", "hyperparameters", key), values)
+            for key, values in EXTRA_GRIDS[parent["model"]["name"]].items()
+        ] + [(("preprocessing", "numeric", "scaler"), ("standard", "none"))]
     else:
         raise ValueError("Unsupported model for mutation.")
     children = []
@@ -66,15 +72,14 @@ def generate_offspring(
         }
         if memory_record_hash(parent) not in allowed:
             raise ValueError("Parent is outside the declared search space.")
-        alternative = next(
-            item for item in space["reference_pipelines"]
-            if item["model"]["name"] != parent["model"]["name"]
-        )
-        switched = deepcopy(parent)
-        switched["model"] = deepcopy(alternative["model"])
-        if validate_pipeline(switched) or memory_record_hash(switched) not in allowed:
-            raise ValueError("Model-family mutation is outside the search space.")
-        children.append(switched)
+        for alternative in space["reference_pipelines"]:
+            if alternative["model"]["name"] == parent["model"]["name"]:
+                continue
+            switched = deepcopy(parent)
+            switched["model"] = deepcopy(alternative["model"])
+            if memory_record_hash(switched) not in allowed:
+                raise ValueError("Model-family mutation is outside the search space.")
+            children.append(switched)
         children = [
             child for child in children
             if memory_record_hash(child) in allowed

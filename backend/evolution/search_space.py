@@ -2,13 +2,20 @@ from copy import deepcopy
 
 from backend.agents.comparison_execution import memory_record_hash
 from backend.evolution.random_search import random_search_candidates
+from backend.evolution.classification_families import EXTRA_GRIDS
 from backend.ml.validation import validate_pipeline
 
 
+LEGACY_GRID = "logistic_regression_random_forest_grid_v1"
+CSV_GRID = "five_family_classification_grid_v2"
+
+
 def classification_search_space(
-    reference: dict, *, forest_random_state: int = 42,
+    reference: dict, *, forest_random_state: int = 42, grid_name: str = LEGACY_GRID,
 ) -> dict:
-    """Describe a bounded space shared by LR and random forest searches."""
+    """Build either the historical grid or the expanded CSV grid."""
+    if grid_name not in (LEGACY_GRID, CSV_GRID):
+        raise ValueError("Unknown classification grid.")
     if (
         type(forest_random_state) is not int
         or not 0 <= forest_random_state <= 2**32 - 1
@@ -19,38 +26,31 @@ def classification_search_space(
 
     reference = deepcopy(reference)
     family = reference["model"]["name"]
-    if family not in ("logistic_regression", "random_forest"):
+    models = {
+        "logistic_regression": {"C": 1.0, "max_iter": 5000, "class_weight": None},
+        "random_forest": {
+            "n_estimators": 100, "max_depth": None, "min_samples_leaf": 1,
+            "max_features": "sqrt", "class_weight": None,
+            "random_state": forest_random_state,
+        },
+    }
+    if grid_name == CSV_GRID:
+        models.update({
+            name: {key: values[0] for key, values in axes.items()}
+            for name, axes in EXTRA_GRIDS.items()
+        })
+    if family not in models:
         raise ValueError("Unsupported reference model family.")
+    if (family == "random_forest"
+            and reference["model"]["hyperparameters"]["random_state"] != forest_random_state):
+        raise ValueError("Reference forest seed differs from space seed.")
 
-    alternative = deepcopy(reference)
-    if family == "logistic_regression":
-        alternative["model"] = {
-            "name": "random_forest",
-            "hyperparameters": {
-                "n_estimators": 100,
-                "max_depth": None,
-                "min_samples_leaf": 1,
-                "max_features": "sqrt",
-                "class_weight": None,
-                "random_state": forest_random_state,
-            },
-        }
-    else:
-        if (
-            reference["model"]["hyperparameters"]["random_state"]
-            != forest_random_state
-        ):
-            raise ValueError("Reference forest seed differs from space seed.")
-        alternative["model"] = {
-            "name": "logistic_regression",
-            "hyperparameters": {
-                "C": 1.0,
-                "max_iter": 5000,
-                "class_weight": None,
-            },
-        }
-
-    references = [reference, alternative]
+    references = [reference]
+    for name, parameters in models.items():
+        if name != family:
+            alternative = deepcopy(reference)
+            alternative["model"] = {"name": name, "hyperparameters": parameters}
+            references.append(alternative)
     candidates = []
     seen = set()
     counts = {}
@@ -72,7 +72,7 @@ def classification_search_space(
     }
     return {
         "schema_version": "1.0",
-        "name": "logistic_regression_random_forest_grid_v1",
+        "name": grid_name,
         "reference_pipelines": deepcopy(references),
         "candidates": candidates,
         "candidate_count": len(candidates),
@@ -95,13 +95,14 @@ def validate_classification_search_space(space: dict) -> dict:
     references = space.get("reference_pipelines")
     controls = space.get("fixed_controls")
     if (
-        not isinstance(references, list) or len(references) != 2
+        not isinstance(references, list) or not references
         or not isinstance(controls, dict)
     ):
         raise ValueError("Incomplete classification search space.")
     expected = classification_search_space(
         references[0],
         forest_random_state=controls.get("forest_random_state"),
+        grid_name=space.get("name"),
     )
     if memory_record_hash(space) != memory_record_hash(expected):
         raise ValueError("Search space differs from its declared grid.")
@@ -111,7 +112,7 @@ def validate_classification_search_space(space: dict) -> dict:
 def sample_classification_search_space(
     space: dict, *, random_seed: int,
 ) -> list[dict]:
-    """Evaluate both references first, then shuffle without replacement."""
+    """Evaluate family references first, then shuffle without replacement."""
     from random import Random
 
     if type(random_seed) is not int or not 0 <= random_seed <= 2**32 - 1:
@@ -246,12 +247,13 @@ def validate_classification_space_description(description: dict) -> dict:
     references = description.get("reference_pipelines")
     controls = description.get("fixed_controls")
     if (
-        not isinstance(references, list) or len(references) != 2
+        not isinstance(references, list) or not references
         or not isinstance(controls, dict)
     ):
         raise ValueError("Incomplete search-space description.")
     space = classification_search_space(
         references[0],
+        grid_name=description.get("name"),
         forest_random_state=controls.get("forest_random_state"),
     )
     expected = describe_classification_search_space(space)

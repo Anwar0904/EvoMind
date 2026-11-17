@@ -7,6 +7,7 @@ from backend.data.csv_preparation import prepare_classification_csv
 from backend.evolution.random_search import run_random_search
 from backend.evolution.search import run_population_search
 from backend.evolution.search_space import (
+    CSV_GRID,
     classification_search_space,
     describe_classification_search_space,
 )
@@ -27,6 +28,7 @@ def run_csv_classification_search(
     validation_fraction: float = 0.2,
     validation_seed: int = 17,
     sampling_seed: int = 17,
+    grid_name: str = CSV_GRID,
     llm_client=None,
     max_llm_calls: int = 1,
     max_call_seconds: float = 60,
@@ -71,7 +73,7 @@ def run_csv_classification_search(
     elif llm_client is not None:
         raise ValueError("Provide a client only for LLM-guided search.")
 
-    space = classification_search_space(reference, forest_random_state=42)
+    space = classification_search_space(reference, forest_random_state=42, grid_name=grid_name)
     prepared = prepare_classification_csv(
         path,
         target_column=target_column,

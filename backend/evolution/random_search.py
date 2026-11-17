@@ -10,6 +10,7 @@ from backend.agents import comparison_execution as execution
 from backend.agents.data_scientist import assess_classification_dataset
 from backend.ml.builder import build_pipeline
 from backend.ml.fingerprints import fingerprint_classification_data
+from backend.evolution.classification_families import EXTRA_GRIDS
 from backend.ml.validation import validate_pipeline
 
 
@@ -62,6 +63,13 @@ def random_search_candidates(reference: dict, *, random_seed: int) -> list[dict]
                 min_samples_leaf=leaf, max_features=features,
                 class_weight=weight,
             )
+            candidates.append(candidate)
+    elif family in EXTRA_GRIDS:
+        axes = EXTRA_GRIDS[family]
+        for scaler, *values in product(("standard", "none"), *axes.values()):
+            candidate = deepcopy(reference)
+            candidate["preprocessing"]["numeric"]["scaler"] = scaler
+            candidate["model"]["hyperparameters"] = dict(zip(axes, values))
             candidates.append(candidate)
     else:
         raise ValueError("Unsupported model family.")

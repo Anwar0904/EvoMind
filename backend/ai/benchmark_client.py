@@ -215,7 +215,7 @@ class GridBoundedBenchmarkClient:
         if self.search_space is not None:
             constrained_prompt = (
                 prompt
-                + "\nBenchmark controls: choose logistic_regression or random_forest. "
+                + "\nBenchmark controls: choose " + " or ".join(self.search_space["family_counts"]) + ". "
                 + "Keep imputation, categorical settings, logistic max_iter, "
                 + "and forest random_state fixed. Allowed grid constraints: "
                 + json.dumps(bounded_schema["allOf"][-1], sort_keys=True)

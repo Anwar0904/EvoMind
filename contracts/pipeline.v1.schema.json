@@ -168,6 +168,135 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "hyperparameters"
+          ],
+          "properties": {
+            "name": {
+              "const": "gradient_boosting"
+            },
+            "hyperparameters": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "learning_rate",
+                "max_depth",
+                "n_estimators"
+              ],
+              "properties": {
+                "learning_rate": {
+                  "enum": [
+                    0.1,
+                    0.03,
+                    0.3
+                  ]
+                },
+                "max_depth": {
+                  "enum": [
+                    3,
+                    1
+                  ]
+                },
+                "n_estimators": {
+                  "enum": [
+                    100,
+                    50
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "hyperparameters"
+          ],
+          "properties": {
+            "name": {
+              "const": "svm"
+            },
+            "hyperparameters": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "C",
+                "gamma",
+                "class_weight"
+              ],
+              "properties": {
+                "C": {
+                  "enum": [
+                    1.0,
+                    0.1,
+                    10.0
+                  ]
+                },
+                "gamma": {
+                  "enum": [
+                    "scale",
+                    "auto"
+                  ]
+                },
+                "class_weight": {
+                  "enum": [
+                    null,
+                    "balanced"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "hyperparameters"
+          ],
+          "properties": {
+            "name": {
+              "const": "knn"
+            },
+            "hyperparameters": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "n_neighbors",
+                "weights",
+                "p"
+              ],
+              "properties": {
+                "n_neighbors": {
+                  "enum": [
+                    3,
+                    7,
+                    15
+                  ]
+                },
+                "weights": {
+                  "enum": [
+                    "uniform",
+                    "distance"
+                  ]
+                },
+                "p": {
+                  "enum": [
+                    2,
+                    1
+                  ]
+                }
+              }
+            }
+          }
         }
       ]
     }

@@ -1,20 +1,20 @@
 # CSV classification models
 
-The default five_family_classification_grid_v2 starts with logistic regression,
-random forest, gradient boosting, RBF SVM, and k-nearest neighbors. Random,
-mutation-only and LLM-guided CSV searches all use the same grid. References
-come first. Allow at least five fit attempts to cover all five references;
-allow a larger budget to score offspring. A failed fit is still an attempt.
-Budgets count fits, not model families. A timeout or rejected dataset may stop
-the search early. The default eight-fit cap remains unchanged.
+The default eight_family_classification_grid_v3 includes logistic regression,
+random forest, gradient boosting, RBF SVM, k-nearest neighbors, decision tree,
+extra trees, and Bernoulli naive Bayes. The latter binarizes preprocessed values
+at zero and supports sparse one-hot inputs. Trees use a fixed seed of 42.
 
-For the standard reference there are 740 configurations: 20 logistic regression,
-648 random forest, and 24 each for gradient boosting, SVM and k-NN. The grid is
-not enumerated as 740 fits unless the budget and search strategy allow it.
-The fit and validation scoring controls and reserved test boundary are unchanged.
+Random, mutation-only and LLM-guided CSV searches share the same grid. With the
+default eight-fit cap all eight reference pipelines can be measured. Set a
+larger cap (for example 12) for additional candidates. Timeouts, failed fits
+and data review can limit coverage. A fit budget does not guarantee improvement.
 
-The historical two-family grid remains available by passing
-grid_name="logistic_regression_random_forest_grid_v1" to
-run_csv_classification_search or --grid logistic_regression_random_forest_grid_v1
-to scripts/demo_csv_search.py. The study code continues using the historical
-grid; saved descriptions are verified against the grid name they record.
+For the standard reference the grid contains 792 configurations: 20 logistic
+regression, 648 random forest, 24 each for boosting, SVM, k-NN and decision
+tree, 16 extra trees, and 12 Bernoulli naive Bayes.
+
+To replay previous searches pass --grid five_family_classification_grid_v2 or
+--grid logistic_regression_random_forest_grid_v1 to scripts/demo_csv_search.py,
+or pass the same name as grid_name to run_csv_classification_search. Historical
+study code keeps the original two-family grid.

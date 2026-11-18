@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from backend.ai.factory import create_llm_client
 from backend.evolution.csv_search import run_csv_classification_search
-from backend.evolution.search_space import CSV_GRID, LEGACY_GRID
+from backend.evolution.search_space import CSV_GRID, FIVE_FAMILY_GRID, LEGACY_GRID
 from backend.evolution.environment import current_search_environment
 from backend.experiments.provenance import collect_code_provenance
 
@@ -18,7 +18,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Run bounded CSV classification search.")
     parser.add_argument("--csv", type=Path, required=True)
     parser.add_argument("--target", required=True)
-    parser.add_argument("--grid", choices=(CSV_GRID, LEGACY_GRID), default=CSV_GRID,
+    parser.add_argument("--grid", choices=(CSV_GRID, FIVE_FAMILY_GRID, LEGACY_GRID), default=CSV_GRID,
                         help="Classification grid; use the legacy grid to replay older searches.")
     parser.add_argument("--numeric-columns", nargs="*", default=[])
     parser.add_argument(

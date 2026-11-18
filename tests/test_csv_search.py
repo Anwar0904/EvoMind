@@ -78,7 +78,7 @@ class CSVSearchTests(unittest.TestCase):
                 self.assertEqual(called.call_args.kwargs["categorical_columns"], ["region"])
                 self.assertEqual(called.call_args.kwargs["max_evaluations"], 2)
                 self.assertEqual(
-                    called.call_args.kwargs["search_space"]["candidate_count"], 740
+                    called.call_args.kwargs["search_space"]["candidate_count"], 792
                 )
                 self.assertEqual(report["actual_fit_evaluations"], 2)
                 self.assertEqual(report["reserved_test_evaluation"], "not_performed")

@@ -10,7 +10,7 @@ from backend.evaluation.csv_final import prepare_csv_final_inputs
 from backend.evolution.crossover import generate_crossover
 from backend.evolution.mutation import generate_offspring
 from backend.evolution.csv_search import run_csv_classification_search
-from backend.evolution.search_space import CSV_GRID, classification_search_space
+from backend.evolution.search_space import FIVE_FAMILY_GRID, classification_search_space
 from backend.ml.validation import SCHEMA_PATH
 
 
@@ -31,6 +31,7 @@ class FiveFamilyCSVTests(unittest.TestCase):
                     r = run_csv_classification_search(
                         csv, self.reference, target_column="target",
                         numeric_columns=["value"], strategy=strategy, max_evaluations=5,
+                        grid_name=FIVE_FAMILY_GRID,
                     )
                     rows = (r["result"]["ranked"] if strategy == "random" else
                             r["result"]["history"][0]["population"]["ranked"])
@@ -44,7 +45,7 @@ class FiveFamilyCSVTests(unittest.TestCase):
                                      r["result"]["best_pipeline"])
 
     def test_each_new_family_can_mutate_and_cross_without_leaving_grid(self):
-        space = classification_search_space(self.reference, grid_name=CSV_GRID)
+        space = classification_search_space(self.reference, grid_name=FIVE_FAMILY_GRID)
         for parent in space["reference_pipelines"][2:]:
             family = parent["model"]["name"]
             children = generate_offspring(parent, count=6, search_space=space)
@@ -58,7 +59,7 @@ class FiveFamilyCSVTests(unittest.TestCase):
             self.assertTrue(all(c in space["candidates"] for c in crosses))
 
     def test_guided_client_accepts_each_new_family_and_rejects_outside_grid(self):
-        space = classification_search_space(self.reference, grid_name=CSV_GRID)
+        space = classification_search_space(self.reference, grid_name=FIVE_FAMILY_GRID)
         client = Mock()
         client.last_response_metadata = None
         wrapper = GridBoundedBenchmarkClient(

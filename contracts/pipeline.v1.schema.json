@@ -297,6 +297,127 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "hyperparameters"
+          ],
+          "properties": {
+            "name": {
+              "const": "decision_tree"
+            },
+            "hyperparameters": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "max_depth",
+                "min_samples_leaf",
+                "criterion"
+              ],
+              "properties": {
+                "max_depth": {
+                  "enum": [
+                    null,
+                    4,
+                    8
+                  ]
+                },
+                "min_samples_leaf": {
+                  "enum": [
+                    1,
+                    4
+                  ]
+                },
+                "criterion": {
+                  "enum": [
+                    "gini",
+                    "entropy"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "hyperparameters"
+          ],
+          "properties": {
+            "name": {
+              "const": "extra_trees"
+            },
+            "hyperparameters": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "n_estimators",
+                "max_depth",
+                "min_samples_leaf"
+              ],
+              "properties": {
+                "n_estimators": {
+                  "enum": [
+                    100,
+                    50
+                  ]
+                },
+                "max_depth": {
+                  "enum": [
+                    null,
+                    8
+                  ]
+                },
+                "min_samples_leaf": {
+                  "enum": [
+                    1,
+                    4
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "hyperparameters"
+          ],
+          "properties": {
+            "name": {
+              "const": "bernoulli_nb"
+            },
+            "hyperparameters": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "alpha",
+                "fit_prior"
+              ],
+              "properties": {
+                "alpha": {
+                  "enum": [
+                    1.0,
+                    0.1,
+                    10.0
+                  ]
+                },
+                "fit_prior": {
+                  "enum": [
+                    true,
+                    false
+                  ]
+                }
+              }
+            }
+          }
         }
       ]
     }

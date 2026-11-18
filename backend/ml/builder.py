@@ -1,4 +1,6 @@
-from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import ExtraTreesClassifier, GradientBoostingClassifier, RandomForestClassifier
+from sklearn.naive_bayes import BernoulliNB
+from sklearn.tree import DecisionTreeClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import SVC
 from sklearn.compose import ColumnTransformer
@@ -119,6 +121,19 @@ def build_pipeline(
             n_jobs=1, n_neighbors=int(parameters["n_neighbors"]),
             weights=parameters["weights"], p=int(parameters["p"]),
         )
+    elif specification["model"]["name"] in ("decision_tree", "extra_trees"):
+        controls = dict(
+            max_depth=None if parameters["max_depth"] is None else int(parameters["max_depth"]),
+            min_samples_leaf=int(parameters["min_samples_leaf"]),
+            random_state=42,
+        )
+        if specification["model"]["name"] == "decision_tree":
+            classifier = DecisionTreeClassifier(criterion=parameters["criterion"], **controls)
+        else:
+            classifier = ExtraTreesClassifier(n_estimators=int(parameters["n_estimators"]),
+                                              n_jobs=1, **controls)
+    elif specification["model"]["name"] == "bernoulli_nb":
+        classifier = BernoulliNB(binarize=0.0, **parameters)
     else:
         raise ValueError("Unsupported model.")
 

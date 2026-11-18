@@ -2,19 +2,20 @@ from copy import deepcopy
 
 from backend.agents.comparison_execution import memory_record_hash
 from backend.evolution.random_search import random_search_candidates
-from backend.evolution.classification_families import EXTRA_GRIDS
+from backend.evolution.classification_families import EXTRA_GRIDS, V2_GRIDS
 from backend.ml.validation import validate_pipeline
 
 
 LEGACY_GRID = "logistic_regression_random_forest_grid_v1"
-CSV_GRID = "five_family_classification_grid_v2"
+FIVE_FAMILY_GRID = "five_family_classification_grid_v2"
+CSV_GRID = "eight_family_classification_grid_v3"
 
 
 def classification_search_space(
     reference: dict, *, forest_random_state: int = 42, grid_name: str = LEGACY_GRID,
 ) -> dict:
     """Build either the historical grid or the expanded CSV grid."""
-    if grid_name not in (LEGACY_GRID, CSV_GRID):
+    if grid_name not in (LEGACY_GRID, FIVE_FAMILY_GRID, CSV_GRID):
         raise ValueError("Unknown classification grid.")
     if (
         type(forest_random_state) is not int
@@ -34,10 +35,11 @@ def classification_search_space(
             "random_state": forest_random_state,
         },
     }
-    if grid_name == CSV_GRID:
+    if grid_name != LEGACY_GRID:
+        grids = V2_GRIDS if grid_name == FIVE_FAMILY_GRID else EXTRA_GRIDS
         models.update({
             name: {key: values[0] for key, values in axes.items()}
-            for name, axes in EXTRA_GRIDS.items()
+            for name, axes in grids.items()
         })
     if family not in models:
         raise ValueError("Unsupported reference model family.")

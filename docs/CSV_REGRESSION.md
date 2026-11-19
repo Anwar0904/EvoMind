@@ -51,12 +51,43 @@ under artifacts/evaluations/csv_regression, with exclusive creation and readback
 This is a new report mode; classification final-evaluation/checkpoint tools
 must not be used to consume it.
 
-Supported strategies: random and mutation_only. Hosted/local LLM guidance,
-checkpoint/resume, final-test evaluation, model export and deployment are not
-implemented for regression in this version. No provider calls occur.
+Supported strategies: random, mutation_only and llm_guided. Guided search first
+measures the seven reference families, then sends measured validation metrics
+and unseen grid candidates to the provider. The provider selects an index; it
+cannot invent executable code or leave the grid. This is measured-feedback pool
+selection, not unconstrained pipeline generation. Duplicate fits are prevented.
+Invalid responses, provider errors and timeouts are recorded and fall back to
+mutation/exploration. The shared search deadline and fit/call caps still apply.
+Call attempts that enter generate are counted even when they fail; this does not
+prove a successful HTTP request. Worker startup failures are separately visible
+as zero-call failed attempts. Do not infer provider success from call count alone.
+No calls occur when the reference fits exhaust the budget or no fits succeed.
+
+Use at least 8 fit slots to leave room after the seven references:
+
+    PYTHONPATH="$PWD" .venv/bin/python -B scripts/choose_csv_task.py \
+      --csv demo_inputs/regression.csv --strategy llm_guided \
+      --provider ollama --model qwen2.5:3b --max-llm-calls 1
+
+Ollama must be running with that model available. OpenAI and Anthropic use the
+existing adapters and environment credentials with explicit --model. Hosted
+usage may cost money. The CLI does not print/save credentials. Only candidate
+specifications and measured validation metrics enter the guidance prompt; no
+raw CSV values, column names or test metrics are included. Custom clients must
+be pickleable for multiprocessing spawn. The hard deadline includes startup.
+
+Checkpoint/resume, final-test evaluation, model export and deployment remain
+separate features; this change addresses regression guidance and setup only.
 Nothing in this update enables automatic regression inference from a web CSV
 upload; its caller must dispatch explicitly to run_csv_regression_search.
 
 ## Validation
 
     .venv/bin/python -m unittest discover -s tests -p 'test_csv_regression.py' -v
+
+Guidance validation:
+
+    .venv/bin/python -m unittest discover -s tests -p 'test_regression_guidance.py' -v
+
+Tests use fake providers in real spawned processes; live hosted/local model
+quality is not claimed. The original regression and setup tests also apply.

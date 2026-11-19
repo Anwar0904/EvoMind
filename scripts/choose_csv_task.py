@@ -18,6 +18,12 @@ def main(argv=None):
     parser.add_argument('--task', choices=['classification', 'regression'], help='Override task suggestion.')
     parser.add_argument('--numeric-columns', nargs='*', default=None,
                         help='Advanced: override automatic feature typing; omitted means automatic.')
+    parser.add_argument('--strategy', choices=['mutation_only', 'random', 'llm_guided'], default='mutation_only')
+    parser.add_argument('--provider', choices=['ollama', 'openai', 'anthropic'], default='ollama')
+    parser.add_argument('--model')
+    parser.add_argument('--max-llm-calls', type=int, default=1)
+    parser.add_argument('--call-timeout', type=float, default=60)
+    parser.add_argument('--max-output-tokens', type=int)
     args = parser.parse_args(argv)
     if not 2 <= args.max_evaluations <= 1000:
         parser.error('Fit budget must be between 2 and 1000.')
@@ -49,7 +55,10 @@ def main(argv=None):
             print('Cancelled. No training started.')
             return None
         if args.numeric_columns is None:
-            numeric = infer_feature_types(names, rows, target)['numeric_columns']
+            typing = infer_feature_types(names, rows, target)
+            numeric = typing['numeric_columns']
+            for note in typing['notes']:
+                print('Review:', note)
         else:
             numeric = args.numeric_columns
             if len(set(numeric)) != len(numeric) or any(n not in names or n == target for n in numeric):
@@ -59,12 +68,15 @@ def main(argv=None):
             print(f'\nTarget: {target} | Task: {task.title()} | Optimize: {metric}')
             print('Numeric features:', ', '.join(numeric) or '(none)')
             print('Categorical features:', ', '.join(n for n in names if n != target and n not in numeric) or '(none)')
-            print(f'Local search: at most {args.max_evaluations} fits. Task/type defaults are suggestions.')
+            print(f'Search: {args.strategy}; at most {args.max_evaluations} fits. Task/type defaults are suggestions.')
             action = input('Press Enter to start; type task to change task, or cancel to stop: ').strip().lower()
             if action == 'task':
                 task = ask_task()
                 if task != 'cancel':
                     continue
+            if action in {'classification', 'regression'}:
+                task = action
+                continue
             if action not in {'', 'run', 'start'}:
                 print('Cancelled. No training started.')
                 return None
@@ -76,9 +88,23 @@ def main(argv=None):
         print(f'Cannot start: {exc}')
         return None
     from scripts.demo_csv_search import main as run_search
-    return run_search(['--task', task, '--csv', args.csv, '--target', target,
-                       '--strategy', 'mutation_only', '--max-evaluations', str(args.max_evaluations),
-                       '--numeric-columns', *numeric])
+    options = ['--task', task, '--csv', args.csv, '--target', target,
+               '--strategy', args.strategy, '--max-evaluations', str(args.max_evaluations),
+               '--numeric-columns', *numeric]
+    if args.strategy == 'llm_guided':
+        options += ['--provider', args.provider, '--model', args.model or ('qwen2.5:3b' if args.provider == 'ollama' else ''),
+                    '--max-llm-calls', str(args.max_llm_calls), '--call-timeout', str(args.call_timeout)]
+        if task == 'classification':
+            options += ['--llm-scheduling', 'after_measured_feedback', '--llm-feedback-format', 'compact']
+        if args.max_output_tokens is not None:
+            options += ['--max-output-tokens', str(args.max_output_tokens)]
+    try:
+        return run_search(options)
+    except ValueError as exc:
+        print(f'Search could not proceed: {exc}')
+        print('Review the selected target and input data before retrying.')
+        return None
+
 
 
 if __name__ == '__main__':

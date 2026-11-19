@@ -68,7 +68,7 @@ def infer_feature_types(names, rows, target_column):
     """
     if target_column not in names:
         raise ValueError('Unknown target column.')
-    numeric, categorical = [], []
+    numeric, categorical, notes = [], [], []
     for index, name in enumerate(names):
         if name == target_column:
             continue
@@ -81,12 +81,16 @@ def infer_feature_types(names, rows, target_column):
                 number = float(value)
             except ValueError:
                 is_numeric = False
-                break
+                continue
             if not math.isfinite(number):
                 raise ValueError(f'Feature {name!r} contains a nonfinite number.')
             # Preserve codes such as 001; ordinary 0.1 is a measurement.
             unsigned = value.lstrip('+-')
             if len(unsigned) > 1 and unsigned.startswith('0') and unsigned[1].isdigit():
                 is_numeric = False
+        if is_numeric and len(set(values)) <= 10:
+            notes.append(f'{name}: few distinct numbers; use --numeric-columns to override if these are class codes.')
+        if name.lower() == 'id' or name.lower().endswith('_id'):
+            notes.append(f'{name}: possible identifier retained as categorical; review its predictive meaning.')
         (numeric if is_numeric else categorical).append(name)
-    return {'numeric_columns': numeric, 'categorical_columns': categorical}
+    return {'numeric_columns': numeric, 'categorical_columns': categorical, 'notes': notes}

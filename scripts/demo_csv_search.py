@@ -15,6 +15,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main(argv=None):
+    import sys
+    dispatch = argparse.ArgumentParser(add_help=False)
+    dispatch.add_argument("--task", choices=("classification", "regression"), default="classification")
+    task_args, argv = dispatch.parse_known_args(sys.argv[1:] if argv is None else argv)
+    if task_args.task == "regression":
+        from scripts.demo_csv_regression import main as regression_main
+        return regression_main(argv)
     parser = argparse.ArgumentParser(description="Run bounded CSV classification search.")
     parser.add_argument("--csv", type=Path, required=True)
     parser.add_argument("--target", required=True)

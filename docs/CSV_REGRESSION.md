@@ -1,0 +1,93 @@
+# Regression CSV search
+
+Use an explicit task; numeric class labels do not automatically imply regression.
+
+    PYTHONPATH="$PWD" .venv/bin/python -B scripts/demo_csv_search.py \
+      --task regression --csv path/to/data.csv --target price \
+      --numeric-columns area bedrooms --strategy mutation_only --max-evaluations 12
+
+The existing classification default is unchanged. A separate CLI is also
+available: scripts/demo_csv_regression.py (same arguments except --task).
+
+## Supported families
+
+Ridge, random forest regressor, extra trees regressor, gradient boosting
+regressor, RBF SVR, k-nearest neighbors regressor, and decision tree regressor.
+The versioned grid is seven_family_regression_grid_v1 (58 configurations).
+Reference candidates come first, then up to two single-setting mutations from
+each of the two best measured candidates. If no untested neighbor remains,
+exploration samples another grid member. Random search uses the same grid and
+reference-first budget. Candidates are evaluated at most once. Low fit budgets
+or timeouts can prevent complete family coverage. Fixed tree seeds are 42.
+
+## Data and scoring
+
+CSV is bounded to 10 MiB, 100,000 rows and 256 columns. Select the target and
+numeric feature columns explicitly. The target must be finite, numeric,
+nonmissing and nonconstant. Other columns are categorical. Numeric missing
+features use median imputation; categorical missing values use most-frequent
+imputation and one-hot encoding. Preprocessing is fit on training rows only.
+
+Split 20% of rows into a reserved test partition first, then 20% of development
+rows into validation. These are random, unstratified splits for independent
+rows, not a time-series or grouped-data evaluation. At least 20 source rows are
+required. Repeated development feature rows, all-missing development columns,
+exact numeric target copies, too-small splits, and constant train/validation
+targets stop search. These checks do not certify absence of leakage.
+
+Minimize validation RMSE; report MAE and R-squared too. RMSE/MAE are in target
+units, so compare them only on the same dataset and split. R-squared may be
+negative. Ties use canonical pipeline JSON for deterministic selection.
+The test values never enter candidate fitting or scoring. Failed/timed-out
+attempts consume fit budget and are logged. An all-failed search has no winner.
+Each worker is a spawned process with a fit timeout; search has a shared
+deadline. Run from a script (not a Python stdin heredoc) on macOS.
+
+## Reports and limits
+
+Reports include source SHA-256, split indices and controls, attempts, lineage,
+ranking, code provenance and package versions. They are saved as finite JSON
+under artifacts/evaluations/csv_regression, with exclusive creation and readback.
+This is a new report mode; classification final-evaluation/checkpoint tools
+must not be used to consume it.
+
+Supported strategies: random, mutation_only and llm_guided. Guided search first
+measures the seven reference families, then sends measured validation metrics
+and unseen grid candidates to the provider. The provider selects an index; it
+cannot invent executable code or leave the grid. This is measured-feedback pool
+selection, not unconstrained pipeline generation. Duplicate fits are prevented.
+Invalid responses, provider errors and timeouts are recorded and fall back to
+mutation/exploration. The shared search deadline and fit/call caps still apply.
+Call attempts that enter generate are counted even when they fail; this does not
+prove a successful HTTP request. Worker startup failures are separately visible
+as zero-call failed attempts. Do not infer provider success from call count alone.
+No calls occur when the reference fits exhaust the budget or no fits succeed.
+
+Use at least 8 fit slots to leave room after the seven references:
+
+    PYTHONPATH="$PWD" .venv/bin/python -B scripts/choose_csv_task.py \
+      --csv demo_inputs/regression.csv --strategy llm_guided \
+      --provider ollama --model qwen2.5:3b --max-llm-calls 1
+
+Ollama must be running with that model available. OpenAI and Anthropic use the
+existing adapters and environment credentials with explicit --model. Hosted
+usage may cost money. The CLI does not print/save credentials. Only candidate
+specifications and measured validation metrics enter the guidance prompt; no
+raw CSV values, column names or test metrics are included. Custom clients must
+be pickleable for multiprocessing spawn. The hard deadline includes startup.
+
+Checkpoint/resume, final-test evaluation, model export and deployment remain
+separate features; this change addresses regression guidance and setup only.
+Nothing in this update enables automatic regression inference from a web CSV
+upload; its caller must dispatch explicitly to run_csv_regression_search.
+
+## Validation
+
+    .venv/bin/python -m unittest discover -s tests -p 'test_csv_regression.py' -v
+
+Guidance validation:
+
+    .venv/bin/python -m unittest discover -s tests -p 'test_regression_guidance.py' -v
+
+Tests use fake providers in real spawned processes; live hosted/local model
+quality is not claimed. The original regression and setup tests also apply.

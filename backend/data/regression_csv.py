@@ -9,7 +9,7 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 
-def prepare_regression_csv(path, *, target_column, numeric_columns,
+def _prepare_regression_frame(path, *, target_column, numeric_columns,
                            test_fraction=0.2, validation_fraction=0.2,
                            test_seed=42, validation_seed=17):
     for fraction in (test_fraction, validation_fraction):
@@ -84,6 +84,18 @@ def prepare_regression_csv(path, *, target_column, numeric_columns,
                       "reserved_test_indices": test_ids.tolist(), "test_used_for_search": False},
         "leakage_assessment": "not_certified",
     }
-    # Test values are deliberately not returned to search.
+    return frame, y, categorical, provenance
+
+
+def prepare_regression_csv(path, *, target_column, numeric_columns,
+                           test_fraction=0.2, validation_fraction=0.2,
+                           test_seed=42, validation_seed=17):
+    """Prepare development inputs without returning reserved test values."""
+    frame, y, categorical, provenance = _prepare_regression_frame(
+        path, target_column=target_column, numeric_columns=numeric_columns,
+        test_fraction=test_fraction, validation_fraction=validation_fraction,
+        test_seed=test_seed, validation_seed=validation_seed)
+    parts = provenance["partition"]
+    train_ids, val_ids = parts["train_indices"], parts["validation_indices"]
     return (frame.iloc[train_ids], y.iloc[train_ids],
             frame.iloc[val_ids], y.iloc[val_ids], categorical, provenance)

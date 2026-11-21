@@ -76,8 +76,8 @@ specifications and measured validation metrics enter the guidance prompt; no
 raw CSV values, column names or test metrics are included. Custom clients must
 be pickleable for multiprocessing spawn. The hard deadline includes startup.
 
-Checkpoint/resume, final-test evaluation, model export and deployment remain
-separate features; this change addresses regression guidance and setup only.
+Checkpoint/resume, model export and deployment remain separate features.
+Reserved-test evaluation is available through the command below.
 Nothing in this update enables automatic regression inference from a web CSV
 upload; its caller must dispatch explicitly to run_csv_regression_search.
 
@@ -91,3 +91,41 @@ Guidance validation:
 
 Tests use fake providers in real spawned processes; live hosted/local model
 quality is not claimed. The original regression and setup tests also apply.
+
+
+## Reserved-test evaluation
+
+Finish all development selection first. This command fixes the saved winner,
+refits its preprocessing and estimator on training plus validation rows, and
+reports RMSE, MAE and R-squared on the original reserved test rows:
+
+    PYTHONPATH="$PWD" .venv/bin/python -B scripts/demo_csv_regression_final.py \
+      --csv demo_inputs/regression.csv \
+      --search-report artifacts/evaluations/csv_regression/SEARCH_ID.json \
+      --fit-timeout 60
+
+Replace SEARCH_ID with the chosen saved search. No provider is called and no
+search is rerun. The source report and CSV remain unchanged. Report/grid/ranking,
+fit accounting, full CSV SHA-256, feature choices and regenerated partitions
+must agree before worker startup. The search report must be a trusted local
+artifact: consistency checks and hashes do not authenticate its origin.
+
+Receipts are saved in artifacts/evaluations/csv_regression_final. An exclusive
+claim is written before worker startup, keyed by CSV content, target and test
+indices (independent of selected model). Completed, failed and interrupted
+attempts all block another attempt in the same store. Keep this directory;
+deleting it, copying data to another store, or changing the CSV bypasses this
+local safeguard. It is not a global holdout registry. Do not use test scores to
+choose among searches or tune candidates. After such use a fresh independent
+test set is required.
+
+A failed worker produces a failed receipt without test metrics. Constant test
+targets are rejected because R-squared is undefined. A timeout bounds the
+worker's response wait; process startup and cleanup can add overhead, as with
+the existing regression search worker. Receipts include current package
+versions and implementation hashes. Cross-version reproducibility is not
+guaranteed. This command does not export a model or authorize deployment.
+
+Validation:
+
+    .venv/bin/python -m unittest discover -s tests -p 'test_regression_final.py' -v

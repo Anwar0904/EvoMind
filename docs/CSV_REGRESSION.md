@@ -76,7 +76,8 @@ specifications and measured validation metrics enter the guidance prompt; no
 raw CSV values, column names or test metrics are included. Custom clients must
 be pickleable for multiprocessing spawn. The hard deadline includes startup.
 
-Checkpoint/resume, model export and deployment remain separate features.
+Checkpoint/resume and deployment remain separate features.
+Local regression model export and prediction are described below.
 Reserved-test evaluation is available through the command below.
 Nothing in this update enables automatic regression inference from a web CSV
 upload; its caller must dispatch explicitly to run_csv_regression_search.
@@ -129,3 +130,62 @@ guaranteed. This command does not export a model or authorize deployment.
 Validation:
 
     .venv/bin/python -m unittest discover -s tests -p 'test_regression_final.py' -v
+
+## Save a model and predict new rows
+
+After final evaluation, export a development-only refit of the SAME selected
+pipeline. The final evaluator did not retain its fitted object: this is a new
+fit linked to the completed receipt, not the exact previously evaluated object.
+No test rows enter this fit, and no test scoring is repeated. Final metrics are
+not claimed as measurements of this new serialized object.
+
+    PYTHONPATH="$PWD" .venv/bin/python -B scripts/export_csv_regression_model.py \
+      --csv demo_inputs/regression.csv \
+      --search-report artifacts/evaluations/csv_regression/SEARCH_ID.json \
+      --final-receipt artifacts/evaluations/csv_regression_final/HOLDOUT_ID.json \
+      --output artifacts/models/regression/price.zip
+
+Replace SEARCH_ID and HOLDOUT_ID with the matching saved files. Export checks
+the completed receipt, report hash, winner, CSV bytes, regenerated splits,
+training implementation hashes and recorded final-evaluation package versions.
+It fits training+validation rows in a spawned worker (default 60-second budget),
+roundtrips the model and compares development predictions before publication.
+Existing model files are never overwritten; interrupted/failed exports do not
+publish a new model. Temporary files can remain after a hard interpreter kill.
+The source CSV, search report and final receipt are never modified.
+
+Prediction CSVs must contain exactly the saved FEATURE columns, without the
+target. Column order may differ; row order is preserved. For the synthetic
+price example:
+
+    area,age,district
+    120,8,north
+    180,3,south
+
+Use the actual units and column names from your training data. Missing features
+are imputed with stored training statistics; unseen categories use the stored
+encoder's ignore behavior. No preprocessing is fitted during prediction.
+Unknown/missing/duplicate columns, malformed rows, infinity and nonnumeric
+numeric features are rejected. CSV bounds are 10 MiB and 100,000 rows.
+
+    PYTHONPATH="$PWD" .venv/bin/python -B scripts/predict_csv_regression.py \
+      --model artifacts/models/regression/price.zip \
+      --csv path/to/new_features.csv \
+      --output artifacts/predictions/price_predictions.json \
+      --trust-local-model
+
+The prediction JSON contains a numeric predictions list in source row order,
+row count, target, model identity/checksum and input checksum. It does not
+contain the input rows. Existing output files are not overwritten. Inference
+uses a spawned worker with a configurable --timeout (default 60 seconds);
+startup and cleanup overhead may extend wall time slightly.
+
+Only load your own trusted locally produced model bundles. Joblib can execute
+Python code when loaded. Checksums detect corruption but do not authenticate
+an artifact or make downloaded models safe. The trust flag is explicit
+acknowledgment, not a sandbox. Python and numpy/pandas/scipy/scikit-learn/joblib
+versions must match the export runtime. Bundle checks run before deserialization.
+Keep the original reports and receipt; their hashes link the model to its
+evaluation history. Export does not grant production promotion or deployment.
+
+    .venv/bin/python -m unittest discover -s tests -p 'test_regression_export.py' -v

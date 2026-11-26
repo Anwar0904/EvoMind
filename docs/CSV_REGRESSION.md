@@ -76,7 +76,7 @@ specifications and measured validation metrics enter the guidance prompt; no
 raw CSV values, column names or test metrics are included. Custom clients must
 be pickleable for multiprocessing spawn. The hard deadline includes startup.
 
-Checkpoint/resume and deployment remain separate features.
+Deployment remains a separate feature.
 Local regression model export and prediction are described below.
 Reserved-test evaluation is available through the command below.
 Nothing in this update enables automatic regression inference from a web CSV
@@ -189,3 +189,71 @@ Keep the original reports and receipt; their hashes link the model to its
 evaluation history. Export does not grant production promotion or deployment.
 
     .venv/bin/python -m unittest discover -s tests -p 'test_regression_export.py' -v
+
+## Checkpoint and resume
+
+The regression API and both regression CLI entrypoints support opt-in local JSON
+checkpoints for random, mutation-only and LLM-guided searches. Existing calls
+without checkpoint options keep their original behavior.
+
+Start a run and pause after four fit attempts:
+
+    PYTHONPATH="$PWD" .venv/bin/python -B scripts/demo_csv_regression.py \
+      --csv demo_inputs/regression.csv --target price \
+      --numeric-columns area age --strategy mutation_only --max-evaluations 12 \
+      --checkpoint artifacts/checkpoints/price-search.json --pause-after 4
+
+Continue it with the same settings; remove the pause option to finish:
+
+    PYTHONPATH="$PWD" .venv/bin/python -B scripts/demo_csv_regression.py \
+      --csv demo_inputs/regression.csv --target price \
+      --numeric-columns area age --strategy mutation_only --max-evaluations 12 \
+      --checkpoint artifacts/checkpoints/price-search.json --resume
+
+The interactive choose_csv_task.py accepts the same three checkpoint options.
+Choose the same target and Regression on resume. These options are not
+forwarded to the classification runner. The direct regression CLI above avoids
+repeating interactive setup.
+
+- A checkpoint preserves attempted candidates, outcomes, lineage, pending
+  candidates, exploration order, RNG state and provider-attempt accounting.
+  Clean pause/resume preserves the uninterrupted candidate sequence when
+  results and provider responses are the same.
+- Source CSV bytes, feature types, split settings, strategy, all original
+  budgets, seeds, grid, runtime versions and relevant implementation files
+  must match. Resume does not increase any budget. Downtime while paused does
+  not consume active search time.
+- Before starting each fit or provider selection, the checkpoint reserves
+  the attempt and its full time allowance. A crash before the outcome is
+  durably saved consumes that allowance. An unfinished fit is recorded as
+  InterruptedFit and is never retried. This can consume a slot even if the
+  process failed before actually fitting.
+- An interrupted provider selection consumes a guidance-attempt slot.
+  Entry into generate is unknown, so its model_calls is zero and
+  call_count_unknown is true; uncertain_model_call_attempts reports these
+  separately. Confirmed call counts are not a billing or HTTP-success audit.
+- Checkpoints use atomic replacement, fsync and an OS advisory writer lock.
+  The sibling .lock file is normal and remains after exit; the OS releases
+  the lock. Do not delete it while a search is running. Use a local disk,
+  not a network/shared filesystem. A killed parent may leave a worker alive;
+  stop remaining old workers before resuming. Resume never dispatches that
+  candidate again.
+- A paused report has status paused and cannot be used for final evaluation
+  or model export. A completed checkpoint can be resumed without extra fits
+  or calls to recover a report. Existing reserved-test receipts are untouched.
+- Checkpoints contain configuration, feature names, split indices and
+  validation results, but no raw CSV rows, serialized clients or credentials.
+  They are trusted local files: SHA-256 detects corruption, not forgery.
+  Keep the file private and do not edit it or load untrusted checkpoints.
+
+API additions to run_csv_regression_search: checkpoint_path, resume,
+pause_after_evaluations and provider_identity. Guided checkpoint callers must
+supply a stable non-secret provider_identity dictionary identifying the model
+and generation settings (and endpoint where relevant). Only its hash is saved;
+the CLI supplies provider/model/generation settings automatically. Credentials
+must be supplied again through the usual provider setup and are not persisted.
+Custom callers are responsible for accurately describing their client.
+
+Validation:
+
+    .venv/bin/python -m unittest discover -s tests -p 'test_regression_checkpoint.py' -v

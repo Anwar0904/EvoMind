@@ -24,6 +24,9 @@ def main(argv=None):
     parser.add_argument('--max-llm-calls', type=int, default=1)
     parser.add_argument('--call-timeout', type=float, default=60)
     parser.add_argument('--max-output-tokens', type=int)
+    parser.add_argument('--checkpoint', help='Regression checkpoint file.')
+    parser.add_argument('--resume', action='store_true')
+    parser.add_argument('--pause-after', type=int, help='Pause regression after additional fit attempts.')
     args = parser.parse_args(argv)
     if not 2 <= args.max_evaluations <= 1000:
         parser.error('Fit budget must be between 2 and 1000.')
@@ -91,6 +94,16 @@ def main(argv=None):
     options = ['--task', task, '--csv', args.csv, '--target', target,
                '--strategy', args.strategy, '--max-evaluations', str(args.max_evaluations),
                '--numeric-columns', *numeric]
+    if args.checkpoint or args.resume or args.pause_after is not None:
+        if task != 'regression':
+            print('These checkpoint options currently require Regression.')
+            return None
+        if args.checkpoint:
+            options += ['--checkpoint', args.checkpoint]
+        if args.resume:
+            options += ['--resume']
+        if args.pause_after is not None:
+            options += ['--pause-after', str(args.pause_after)]
     if args.strategy == 'llm_guided':
         options += ['--provider', args.provider, '--model', args.model or ('qwen2.5:3b' if args.provider == 'ollama' else ''),
                     '--max-llm-calls', str(args.max_llm_calls), '--call-timeout', str(args.call_timeout)]

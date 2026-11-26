@@ -75,12 +75,13 @@ def _distance(a, b):
         a["preprocessing"] != b["preprocessing"])
 
 
-def run_csv_regression_search(path, *, target_column, numeric_columns,
+def _run_csv_regression_search(path, *, target_column, numeric_columns,
                               strategy="mutation_only", max_evaluations=12,
                               timeout_seconds=30, search_timeout_seconds=180,
                               test_fraction=0.2, validation_fraction=0.2,
                               test_seed=42, validation_seed=17, sampling_seed=17,
-                              llm_client=None, max_llm_calls=1, max_call_seconds=60):
+                              llm_client=None, max_llm_calls=1, max_call_seconds=60,
+                              checkpoint=None, pause_after_evaluations=None, provider_identity=None):
     if strategy not in ("random", "mutation_only", "llm_guided"):
         raise ValueError("Unknown regression strategy.")
     if strategy == "llm_guided":
@@ -110,9 +111,63 @@ def run_csv_regression_search(path, *, target_column, numeric_columns,
     attempts, history, seen = [], [], set()
     llm_attempts = []
     model_calls = 0
-    deadline = monotonic() + search_timeout_seconds
+    from backend.evolution.regression_checkpoint import validate_state, tuple_state, digest
+    controls = {"max_evaluations": max_evaluations, "timeout_seconds": timeout_seconds,
+                "search_timeout_seconds": search_timeout_seconds, "sampling_seed": sampling_seed,
+                "test_seed": test_seed, "validation_seed": validation_seed,
+                "test_fraction": test_fraction, "validation_fraction": validation_fraction,
+                "max_llm_calls": max_llm_calls, "max_call_seconds": max_call_seconds}
+    config = {"strategy": strategy, "controls": controls,
+              "provider_identity_sha256": digest(provider_identity)}
+    elapsed_base, finished = 0., None
+    if checkpoint is not None:
+        saved = checkpoint.start(config, provenance, grid)
+        if saved is not None:
+            if not isinstance(saved, dict) or saved.get("reference_count") != len(GRIDS):
+                raise ValueError("Checkpoint reference families differ.")
+            validate_state(saved, grid, max_evaluations, max_llm_calls)
+            attempts, history = saved["attempts"], saved["history"]
+            pending, remaining = saved["pending"], saved["remaining"]
+            llm_attempts, model_calls = saved["llm_attempts"], saved["model_calls"]
+            rng.setstate(tuple_state(saved["rng_state"]))
+            elapsed_base, finished = saved["elapsed_seconds"], saved["finished"]
+            active = saved["inflight"]
+            if active is not None:
+                if active["kind"] == "fit":
+                    attempts.append({"pipeline": active["pipeline"], "status": "failed",
+                                     "error_type": "InterruptedFit"})
+                    history.append({"evaluation": len(attempts), "operator": active["operator"],
+                                    "parent": active["parent"], "candidate": active["pipeline"],
+                                    "status": "failed"})
+                else:
+                    # A reserved attempt is spent, but entry into generate is unknown.
+                    llm_attempts.append({"status": "failed", "error_type": "InterruptedGuidance",
+                                         "model_calls": 0, "call_count_unknown": True,
+                                         "after_evaluations": len(attempts),
+                                         "available_count": active["available_count"]})
+            seen = {_key(a["pipeline"]) for a in attempts}
+    started = monotonic()
+    deadline = started + max(0., search_timeout_seconds - elapsed_base)
+    initial_fits = len(attempts)
+
+    def save(inflight=None, reserve=0., terminal=None):
+        if checkpoint is not None:
+            checkpoint.save({
+                "attempts": attempts, "history": history, "pending": pending, "remaining": remaining,
+                "rng_state": rng.getstate(), "llm_attempts": llm_attempts, "model_calls": model_calls,
+                "reference_count": len(GRIDS), "inflight": inflight, "finished": terminal,
+                # Before dispatch, reserve the full allowed operation time. If killed,
+                # resume charges that reservation, never grants a fresh time budget.
+                "elapsed_seconds": elapsed_base + monotonic() - started + reserve})
+    save(terminal=finished)
     stop = "search_space_exhausted"
     while len(attempts) < max_evaluations:
+        if finished is not None:
+            stop = finished
+            break
+        if pause_after_evaluations is not None and len(attempts) - initial_fits >= pause_after_evaluations:
+            stop = "paused"
+            break
         if monotonic() >= deadline:
             stop = "search_timeout"
             break
@@ -128,6 +183,7 @@ def run_csv_regression_search(path, *, target_column, numeric_columns,
                 if call_budget <= 0:
                     stop = "search_timeout"
                     break
+                save({"kind": "guidance", "available_count": len(available)}, reserve=call_budget)
                 guidance = select_candidate(llm_client, available, ranked, call_budget)
                 model_calls += guidance["model_calls"]
                 record = {**guidance, "after_evaluations": len(attempts),
@@ -137,6 +193,7 @@ def run_csv_regression_search(path, *, target_column, numeric_columns,
                     record["candidate"] = deepcopy(child)
                     pending.append((child, "llm_selection", None))
                 llm_attempts.append(record)
+                save()
             if not pending and strategy in ("mutation_only", "llm_guided") and ranked:
                 for parent in ranked[:2]:
                     neighbors = [s for s in available if _distance(s, parent["pipeline"]) == 1]
@@ -149,35 +206,36 @@ def run_csv_regression_search(path, *, target_column, numeric_columns,
         spec, operator, parent = pending.pop(0)
         if _key(spec) in seen:
             continue
-        seen.add(_key(spec))
         budget = min(timeout_seconds, deadline - monotonic())
         if budget <= 0:
+            pending.insert(0, (spec, operator, parent))
             stop = "search_timeout"
             break
+        save({"kind": "fit", "pipeline": spec, "operator": operator, "parent": parent}, reserve=budget)
+        seen.add(_key(spec))
         outcome = _evaluate(spec, data, numeric_columns, budget)
         attempts.append({"pipeline": deepcopy(spec), **outcome})
         history.append({"evaluation": len(attempts), "operator": operator,
                         "parent": deepcopy(parent), "candidate": deepcopy(spec),
                         "status": outcome["status"]})
+        save()
     else:
         stop = "max_evaluations"
+    save(terminal=None if stop == "paused" else stop)
     ranked = sorted((a for a in attempts if a["status"] == "completed"),
                     key=lambda a: (a["metrics"]["rmse"], _key(a["pipeline"])))
     report = {
         "schema_version": "1.0", "task_type": "regression",
         "mode": "bounded_csv_regression_search", "strategy": strategy,
-        "status": "completed" if ranked else "failed",
+        "status": "paused" if stop == "paused" else ("completed" if ranked else "failed"),
         "selection_metric": "rmse", "selection_direction": "minimize",
         "actual_fit_evaluations": len(attempts), "actual_model_calls": model_calls,
         "llm_attempts": llm_attempts,
+        "uncertain_model_call_attempts": sum(bool(c.get("call_count_unknown")) for c in llm_attempts),
         "llm_guidance_mode": "measured_feedback_pool_selection" if strategy == "llm_guided" else None,
         "reserved_test_evaluation": "not_performed", "promotion_allowed": False,
         "data_provenance": provenance,
-        "controls": {"max_evaluations": max_evaluations, "timeout_seconds": timeout_seconds,
-                     "search_timeout_seconds": search_timeout_seconds, "sampling_seed": sampling_seed,
-                     "test_seed": test_seed, "validation_seed": validation_seed,
-                     "test_fraction": test_fraction, "validation_fraction": validation_fraction,
-                     "max_llm_calls": max_llm_calls, "max_call_seconds": max_call_seconds},
+        "controls": controls,
         "search_space": {"name": GRID_NAME, "family_names": list(GRIDS),
                          "candidate_count": len(grid)},
         "result": {"best_pipeline": deepcopy(ranked[0]["pipeline"]) if ranked else None,
@@ -186,3 +244,20 @@ def run_csv_regression_search(path, *, target_column, numeric_columns,
     }
     json.dumps(report, allow_nan=False)
     return report
+
+
+def run_csv_regression_search(path, *, checkpoint_path=None, resume=False,
+                              pause_after_evaluations=None, provider_identity=None, **kwargs):
+    """Resume an unchanged local run, retaining all original lifetime budgets."""
+    from backend.evolution.regression_checkpoint import checkpoint_session
+    if pause_after_evaluations is not None:
+        if (type(pause_after_evaluations) is not int or pause_after_evaluations < 1
+                or checkpoint_path is None):
+            raise ValueError("Pause requires a checkpoint and a positive integer fit count.")
+    if checkpoint_path is not None and kwargs.get("strategy") == "llm_guided":
+        if not isinstance(provider_identity, dict) or not provider_identity:
+            raise ValueError("Guided checkpointing requires a stable, non-secret provider identity.")
+    with checkpoint_session(checkpoint_path, resume) as checkpoint:
+        return _run_csv_regression_search(
+            path, checkpoint=checkpoint, pause_after_evaluations=pause_after_evaluations,
+            provider_identity=provider_identity, **kwargs)

@@ -35,7 +35,8 @@ required. Repeated development feature rows, all-missing development columns,
 exact numeric target copies, too-small splits, and constant train/validation
 targets stop search. These checks do not certify absence of leakage.
 
-Minimize validation RMSE; report MAE and R-squared too. RMSE/MAE are in target
+Minimize validation RMSE by default; `--metric mae` minimizes MAE and
+`--metric r2` maximizes R-squared. All three metrics are reported. RMSE/MAE are in target
 units, so compare them only on the same dataset and split. R-squared may be
 negative. Ties use canonical pipeline JSON for deterministic selection.
 The test values never enter candidate fitting or scoring. Failed/timed-out
@@ -257,3 +258,8 @@ Custom callers are responsible for accurately describing their client.
 Validation:
 
     .venv/bin/python -m unittest discover -s tests -p 'test_regression_checkpoint.py' -v
+
+## Select a validation metric
+
+See [CSV metric selection](CSV_METRIC_SELECTION.md) for the `--metric` option,
+recommended defaults, interactive setup, and saved-report compatibility.

@@ -1,3 +1,4 @@
+from backend.ml.selection_metrics import resolve_metric
 from copy import deepcopy
 from math import isfinite
 from pathlib import Path
@@ -34,8 +35,10 @@ def run_csv_classification_search(
     max_call_seconds: float = 60,
     llm_scheduling: str = "legacy",
     llm_feedback_format: str = "legacy",
+    selection_metric: str = "f1_macro",
 ) -> dict:
     """Run one bounded strategy using eligible CSV development data only."""
+    selection_metric = resolve_metric("classification", selection_metric)
     if (
         not isinstance(llm_scheduling, str)
         or llm_scheduling not in {"legacy", "after_measured_feedback"}
@@ -95,6 +98,7 @@ def run_csv_classification_search(
         "random_seed": validation_seed,
         "timeout_seconds": timeout_seconds,
         "max_evaluations": max_evaluations,
+        **({} if selection_metric == "f1_macro" else {"selection_metric": selection_metric}),
         "search_timeout_seconds": search_timeout_seconds,
     }
     bounded_client = None
@@ -145,6 +149,8 @@ def run_csv_classification_search(
     return {
         "schema_version": "1.0",
         "mode": "bounded_csv_classification_search",
+        **({} if selection_metric == "f1_macro" else {
+            "selection_metric": selection_metric, "selection_direction": "maximize"}),
         "strategy": strategy,
         "data_provenance": deepcopy(prepared.provenance),
         "development_assessment": deepcopy(prepared.assessment),

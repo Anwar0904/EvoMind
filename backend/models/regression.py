@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from backend.data.regression_csv import _prepare_regression_frame
+from backend.ml.selection_metrics import resolve_metric, metric_direction
 from backend.evaluation.regression_final import _hash, _json, _metrics, _validate
 from backend.ml.regression import build_regression_pipeline, validate_regression_pipeline
 from backend.models.environment import current_model_environment
@@ -93,6 +94,7 @@ def _verify_receipt(report, receipt):
         if (receipt["schema_version"] != "1.0"
                 or receipt["mode"] != "csv_regression_final_evaluation"
                 or receipt["task_type"] != "regression" or receipt["status"] != "completed"
+                or receipt["selection_metric"] != "validation_" + report["selection_metric"]
                 or receipt["source_search_sha256"] != _hash(report)
                 or _json(receipt["pipeline"]) != _json(report["result"]["best_pipeline"])
                 or _json(receipt["data_provenance"]) != _json(p)
@@ -156,6 +158,8 @@ def export_regression(csv_path, search_report, final_receipt, *, output_path, ti
                 separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()),
             "environment": current_model_environment(),
             "pipeline": report["result"]["best_pipeline"],
+            "selection_metric": report["selection_metric"],
+            "selection_direction": report["selection_direction"],
             "source_search_sha256": _hash(report), "final_receipt_sha256": _hash(receipt),
             "source_csv_sha256": p["source_sha256"], "target_column": p["target_column"],
             "feature_columns": list(X.columns), "numeric_columns": p["numeric_columns"],
@@ -200,6 +204,11 @@ def inspect_regression(path):
                 or metadata["training_scope"] != "development_only"
                 or metadata["test_rescored"] is not False):
             raise ValueError("Invalid bundle, checksum or runtime mismatch.")
+        if "selection_metric" in metadata or "selection_direction" in metadata:
+            metric = resolve_metric("regression", metadata.get("selection_metric"))
+            if (metadata.get("selection_metric") != metric
+                    or metadata.get("selection_direction") != metric_direction(metric)):
+                raise ValueError("Invalid model selection metric.")
         names = metadata["feature_columns"]
         numeric, cats = metadata["numeric_columns"], metadata["categorical_columns"]
         if (not all(isinstance(v, list) for v in (names, numeric, cats))

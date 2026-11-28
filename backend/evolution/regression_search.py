@@ -1,4 +1,5 @@
 """Bounded regression search: family coverage, measured selection, mutation."""
+from backend.ml.selection_metrics import resolve_metric, metric_direction
 from copy import deepcopy
 import json
 import math
@@ -11,6 +12,7 @@ import numpy as np
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 from backend.data.regression_csv import prepare_regression_csv
+from backend.ml.selection_metrics import regression_rank_key
 from backend.ml.regression import GRIDS, GRID_NAME, build_regression_pipeline, candidates
 
 
@@ -81,7 +83,9 @@ def _run_csv_regression_search(path, *, target_column, numeric_columns,
                               test_fraction=0.2, validation_fraction=0.2,
                               test_seed=42, validation_seed=17, sampling_seed=17,
                               llm_client=None, max_llm_calls=1, max_call_seconds=60,
-                              checkpoint=None, pause_after_evaluations=None, provider_identity=None):
+                              checkpoint=None, pause_after_evaluations=None, provider_identity=None,
+                              selection_metric="rmse"):
+    selection_metric = resolve_metric("regression", selection_metric)
     if strategy not in ("random", "mutation_only", "llm_guided"):
         raise ValueError("Unknown regression strategy.")
     if strategy == "llm_guided":
@@ -112,7 +116,7 @@ def _run_csv_regression_search(path, *, target_column, numeric_columns,
     llm_attempts = []
     model_calls = 0
     from backend.evolution.regression_checkpoint import validate_state, tuple_state, digest
-    controls = {"max_evaluations": max_evaluations, "timeout_seconds": timeout_seconds,
+    controls = {"selection_metric": selection_metric, "max_evaluations": max_evaluations, "timeout_seconds": timeout_seconds,
                 "search_timeout_seconds": search_timeout_seconds, "sampling_seed": sampling_seed,
                 "test_seed": test_seed, "validation_seed": validation_seed,
                 "test_fraction": test_fraction, "validation_fraction": validation_fraction,
@@ -176,7 +180,7 @@ def _run_csv_regression_search(path, *, target_column, numeric_columns,
             if not available:
                 break
             ranked = sorted((a for a in attempts if a["status"] == "completed"),
-                            key=lambda a: (a["metrics"]["rmse"], _key(a["pipeline"])))
+                            key=lambda a: regression_rank_key(a, selection_metric))
             if strategy == "llm_guided" and ranked and len(llm_attempts) < max_llm_calls:
                 from backend.ai.regression_guidance import select_candidate
                 call_budget = min(max_call_seconds, deadline - monotonic())
@@ -184,7 +188,8 @@ def _run_csv_regression_search(path, *, target_column, numeric_columns,
                     stop = "search_timeout"
                     break
                 save({"kind": "guidance", "available_count": len(available)}, reserve=call_budget)
-                guidance = select_candidate(llm_client, available, ranked, call_budget)
+                guidance = select_candidate(llm_client, available, ranked, call_budget,
+                                            selection_metric=selection_metric)
                 model_calls += guidance["model_calls"]
                 record = {**guidance, "after_evaluations": len(attempts),
                           "available_count": len(available)}
@@ -223,12 +228,12 @@ def _run_csv_regression_search(path, *, target_column, numeric_columns,
         stop = "max_evaluations"
     save(terminal=None if stop == "paused" else stop)
     ranked = sorted((a for a in attempts if a["status"] == "completed"),
-                    key=lambda a: (a["metrics"]["rmse"], _key(a["pipeline"])))
+                    key=lambda a: regression_rank_key(a, selection_metric))
     report = {
         "schema_version": "1.0", "task_type": "regression",
         "mode": "bounded_csv_regression_search", "strategy": strategy,
         "status": "paused" if stop == "paused" else ("completed" if ranked else "failed"),
-        "selection_metric": "rmse", "selection_direction": "minimize",
+        "selection_metric": selection_metric, "selection_direction": metric_direction(selection_metric),
         "actual_fit_evaluations": len(attempts), "actual_model_calls": model_calls,
         "llm_attempts": llm_attempts,
         "uncertain_model_call_attempts": sum(bool(c.get("call_count_unknown")) for c in llm_attempts),

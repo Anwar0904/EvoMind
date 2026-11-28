@@ -1,3 +1,4 @@
+from backend.ml.selection_metrics import resolve_metric
 from copy import deepcopy
 from itertools import product
 from math import isfinite
@@ -97,8 +98,10 @@ def run_random_search(
     timeout_seconds: float = 30,
     search_timeout_seconds: float = 120,
     search_space: dict | None = None,
+    selection_metric: str = "f1_macro",
 ) -> dict:
     """Run a bounded, reproducible baseline over one fixed model-family grid."""
+    selection_metric = resolve_metric("classification", selection_metric)
     if not isinstance(X, pd.DataFrame) or not isinstance(y, pd.Series):
         raise ValueError("Features must be a DataFrame and target a Series.")
     if type(max_evaluations) is not int or not 1 <= max_evaluations <= 1000:
@@ -186,12 +189,13 @@ def run_random_search(
             deepcopy(entry) for entry in evaluations
             if entry["status"] == "completed" and entry["converged"]
         ],
-        key=lambda entry: entry["metrics"]["f1_macro"],
+        key=lambda entry: entry["metrics"][selection_metric],
         reverse=True,
     )
     return {
         "schema_version": "1.0",
         "strategy": "random_search",
+        **({} if selection_metric == "f1_macro" else {"selection_metric": selection_metric}),
         "model_family": (
             reference["model"]["name"] if search_space is None else "mixed"
         ),

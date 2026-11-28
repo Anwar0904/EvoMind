@@ -25,6 +25,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Run bounded CSV classification search.")
     parser.add_argument("--csv", type=Path, required=True)
     parser.add_argument("--target", required=True)
+    parser.add_argument("--metric", choices=("f1_macro", "accuracy"), default="f1_macro")
     parser.add_argument("--grid", choices=(CSV_GRID, FIVE_FAMILY_GRID, LEGACY_GRID), default=CSV_GRID,
                         help="Classification grid; use the legacy grid to replay older searches.")
     parser.add_argument("--numeric-columns", nargs="*", default=[])
@@ -82,7 +83,7 @@ def main(argv=None):
     report = run_csv_classification_search(
         args.csv, reference, grid_name=args.grid,
         target_column=args.target,
-        numeric_columns=args.numeric_columns,
+        numeric_columns=args.numeric_columns, selection_metric=args.metric,
         strategy=args.strategy,
         max_evaluations=args.max_evaluations,
         timeout_seconds=args.fit_timeout,
@@ -116,6 +117,7 @@ def main(argv=None):
         raise RuntimeError("Saved CSV search report did not match readback.")
 
     print("Strategy:", report["strategy"])
+    print("Optimize:", args.metric)
     print("Actual fits:", report["actual_fit_evaluations"])
     print("Actual provider calls:", report["actual_model_calls"])
     print("Reserved test evaluation:", report["reserved_test_evaluation"])

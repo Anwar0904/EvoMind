@@ -1,3 +1,4 @@
+from backend.ml.selection_metrics import resolve_metric
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
@@ -48,6 +49,12 @@ def prepare_csv_final_inputs(path, search_report: dict) -> FrozenCSVFinalInputs:
         assessment = snapshot["development_assessment"]
         controls = snapshot["controls"]
         result = snapshot["result"]
+        metric = resolve_metric("classification", snapshot.get("selection_metric", "f1_macro"))
+        if (snapshot.get("selection_metric", "f1_macro") != metric
+                or controls.get("selection_metric", "f1_macro") != metric
+                or result.get("selection_metric", "f1_macro") != metric
+                or snapshot.get("selection_direction", "maximize") != "maximize"):
+            raise ValueError("Selection metric metadata differs.")
         partition_settings = provenance["partition"]
         if (
             assessment["status"] != "eligible_for_search"
@@ -89,9 +96,9 @@ def prepare_csv_final_inputs(path, search_report: dict) -> FrozenCSVFinalInputs:
                     or not isfinite(value) or not 0 <= value <= 1
                 ):
                     raise ValueError("Invalid development metric.")
-            scores.append(entry["metrics"]["f1_macro"])
+            scores.append(entry["metrics"][metric])
         if scores != sorted(scores, reverse=True):
-            raise ValueError("Candidates are not ranked by development macro F1.")
+            raise ValueError("Candidates are not ranked by the selected development metric.")
 
         specification = result["best_pipeline"]
         if (
@@ -204,6 +211,8 @@ def run_csv_final_evaluation(
     receipt = {
         "schema_version": "1.0",
         "mode": "csv_final_evaluation",
+        "selection_metric": search_report.get("selection_metric", "f1_macro"),
+        "selection_direction": "maximize",
         "status": "started",
         "source_search_sha256": frozen.source_search_sha256,
         "selected_pipeline": deepcopy(frozen.specification),
@@ -339,7 +348,7 @@ def _validate_csv_search_result(snapshot):
                 eligible.append(deepcopy(entry))
     if len(identifiers) != len(set(identifiers)):
         raise ValueError("Random evaluations contain duplicate configurations.")
-    eligible.sort(key=lambda entry: entry["metrics"]["f1_macro"], reverse=True)
+    eligible.sort(key=lambda entry: entry["metrics"][snapshot.get("selection_metric", "f1_macro")], reverse=True)
     if not eligible or result["ranked"] != eligible:
         raise ValueError("Random ranking does not match completed evaluations.")
     if (

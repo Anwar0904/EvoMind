@@ -18,3 +18,8 @@ To replay previous searches pass --grid five_family_classification_grid_v2 or
 --grid logistic_regression_random_forest_grid_v1 to scripts/demo_csv_search.py,
 or pass the same name as grid_name to run_csv_classification_search. Historical
 study code keeps the original two-family grid.
+
+## Select a validation metric
+
+See [CSV metric selection](CSV_METRIC_SELECTION.md) for the `--metric` option,
+recommended defaults, interactive setup, and saved-report compatibility.

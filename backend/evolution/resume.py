@@ -22,6 +22,7 @@ REQUIRED_SETTINGS = (
     "timeout_seconds",
 )
 OPTIONAL_SETTINGS = {
+    "selection_metric": "f1_macro",
     "crossover_per_pair": 0,
     "max_evaluations": None,
     "search_timeout_seconds": None,

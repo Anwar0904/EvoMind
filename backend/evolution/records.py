@@ -1,3 +1,4 @@
+from backend.ml.selection_metrics import resolve_metric
 from backend.evolution.lineage import pipeline_id, validate_generation_lineage
 
 import json
@@ -60,6 +61,9 @@ def validate_search_record(record: dict) -> None:
         raise ValueError(f"Invalid search record: {error.message}")
 
     result = record["result"]
+    metric = resolve_metric("classification", result.get("selection_metric", "f1_macro"))
+    if record["configuration"].get("selection_metric", "f1_macro") != metric:
+        raise ValueError("Selection metric differs from configuration.")
     history = result["history"]
     total = 0
     for index, generation in enumerate(history, start=1):
@@ -71,9 +75,15 @@ def validate_search_record(record: dict) -> None:
         survivors = generation["survivors"]
         if any(entry["converged"] is not True for entry in survivors):
             raise ValueError("Survivors must be converged.")
-        scores = [entry["metrics"]["f1_macro"] for entry in survivors]
+        if metric != "f1_macro":
+            ranked = generation["population"]["ranked"]
+            expected = sorted(ranked, key=lambda e: e["metrics"][metric], reverse=True)
+            eligible = [entry for entry in expected if entry["converged"] is True]
+            if ranked != expected or survivors != eligible[:len(survivors)]:
+                raise ValueError("Survivors differ from the selected-metric population ranking.")
+        scores = [entry["metrics"][metric] for entry in survivors]
         if scores != sorted(scores, reverse=True):
-            raise ValueError("Survivors must be ranked by descending macro F1.")
+            raise ValueError("Survivors must be ranked by the selected validation metric.")
 
     if result["total_evaluations"] != total:
         raise ValueError("Search evaluation total does not match history.")
@@ -103,6 +113,8 @@ def build_search_record(
 ) -> dict:
     """Build an independent, versioned snapshot of a returned search."""
     configuration = deepcopy(configuration)
+    if "selection_metric" in result:
+        configuration.setdefault("selection_metric", result["selection_metric"])
     if "llm_feedback_format" in result:
         configuration.setdefault("llm_feedback_format", result["llm_feedback_format"])
     if "llm_scheduling" in result:

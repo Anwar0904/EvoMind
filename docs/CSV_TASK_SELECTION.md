@@ -43,3 +43,8 @@ fit only on training data by the existing search implementations.
 Validation: eight focused setup tests and one actual seven-fit regression run.
 Local CSV-only validation bypassed unrelated database model imports because
 SQLAlchemy was unavailable; the full web/backend integration suite was not run.
+
+## Select a validation metric
+
+See [CSV metric selection](CSV_METRIC_SELECTION.md) for the `--metric` option,
+recommended defaults, interactive setup, and saved-report compatibility.

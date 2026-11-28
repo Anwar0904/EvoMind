@@ -24,7 +24,7 @@ def implementation():
     root = Path(__file__).resolve().parents[2]
     paths = (
         "backend/evolution/regression_checkpoint.py",
-        "backend/evolution/regression_search.py",
+        "backend/evolution/regression_search.py", "backend/ml/selection_metrics.py",
         "backend/data/regression_csv.py",
         "backend/ml/regression.py",
         "backend/ai/regression_guidance.py",

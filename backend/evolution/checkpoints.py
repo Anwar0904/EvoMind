@@ -97,6 +97,7 @@ def validate_search_checkpoint(record: dict) -> None:
                 {} if "llm_feedback_format" not in state
                 else {"llm_feedback_format": state["llm_feedback_format"]}
             ),
+            **({} if "selection_metric" not in state else {"selection_metric": state["selection_metric"]}),
             "best_pipeline": state["survivors"][0]["pipeline"],
             "survivors": state["survivors"],
             "history": history,
@@ -163,6 +164,8 @@ def build_search_checkpoint(
         search_id, state.get("completed_generations")
     )
     configuration = deepcopy(configuration)
+    if "selection_metric" in state:
+        configuration.setdefault("selection_metric", state["selection_metric"])
     if "llm_feedback_format" in state:
         configuration.setdefault("llm_feedback_format", state["llm_feedback_format"])
     if "llm_scheduling" in state:

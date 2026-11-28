@@ -1,3 +1,4 @@
+from backend.ml.selection_metrics import resolve_metric
 from copy import deepcopy
 from math import isfinite
 import json
@@ -6,11 +7,12 @@ from backend.agents.comparison_execution import memory_record_hash
 from backend.evolution.llm_feedback import build_llm_feedback
 
 
-def build_compact_llm_feedback(measured, failed, *, limit=5):
+def build_compact_llm_feedback(measured, failed, *, limit=5, selection_metric="f1_macro"):
     """Summarize measured evidence without repeating full configurations."""
-    legacy = build_llm_feedback(measured, failed, limit=limit)
+    selection_metric = resolve_metric("classification", selection_metric)
+    legacy = build_llm_feedback(measured, failed, limit=limit, selection_metric=selection_metric)
     for entry in measured:
-        score = entry.get("metrics", {}).get("f1_macro")
+        score = entry.get("metrics", {}).get(selection_metric)
         if (
             isinstance(score, bool)
             or not isinstance(score, (int, float))
@@ -56,7 +58,7 @@ def build_compact_llm_feedback(measured, failed, *, limit=5):
     def measurement(entry):
         return {
             "pipeline_id": memory_record_hash(entry["pipeline"]),
-            "f1_macro": entry["f1_macro"],
+            selection_metric: entry[selection_metric],
             "converged": entry["converged"],
         }
 

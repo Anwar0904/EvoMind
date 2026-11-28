@@ -1,11 +1,13 @@
+from backend.ml.selection_metrics import resolve_metric
 from copy import deepcopy
 import json
 
 from backend.ml.validation import validate_pipeline
 
 
-def build_llm_feedback(measured: list[dict], failed: list[dict], *, limit=5):
+def build_llm_feedback(measured: list[dict], failed: list[dict], *, limit=5, selection_metric="f1_macro"):
     """Provide bounded measured evidence, including convergence and failures."""
+    selection_metric = resolve_metric("classification", selection_metric)
     if type(limit) is not int or not 1 <= limit <= 20:
         raise ValueError("Feedback limit must be an integer from 1 to 20.")
     if not isinstance(measured, list) or not isinstance(failed, list):
@@ -19,13 +21,13 @@ def build_llm_feedback(measured: list[dict], failed: list[dict], *, limit=5):
     def measurement(entry):
         return {
             "pipeline": deepcopy(entry["pipeline"]),
-            "f1_macro": entry["metrics"]["f1_macro"],
+            selection_metric: entry["metrics"][selection_metric],
             "converged": entry["converged"],
         }
 
     best = sorted(
         [entry for entry in measured if entry["converged"] is True],
-        key=lambda entry: entry["metrics"]["f1_macro"],
+        key=lambda entry: entry["metrics"][selection_metric],
         reverse=True,
     )[:limit]
     failures = [

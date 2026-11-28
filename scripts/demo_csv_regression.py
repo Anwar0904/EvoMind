@@ -13,9 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Bounded CSV regression search; lower RMSE wins.")
+    parser = argparse.ArgumentParser(description="Bounded CSV regression search with a selectable validation metric.")
     parser.add_argument("--csv", required=True, type=Path)
     parser.add_argument("--target", required=True)
+    parser.add_argument("--metric", choices=("rmse", "mae", "r2"), default="rmse")
     parser.add_argument("--numeric-columns", nargs="*", default=[])
     parser.add_argument("--strategy", choices=("mutation_only", "random", "llm_guided"), default="mutation_only")
     parser.add_argument("--max-evaluations", type=int, default=12)
@@ -47,7 +48,7 @@ def main(argv=None):
         parser.error("Model settings require --strategy llm_guided.")
     try:
         report = run_csv_regression_search(
-            args.csv, target_column=args.target, numeric_columns=args.numeric_columns,
+            args.csv, target_column=args.target, numeric_columns=args.numeric_columns, selection_metric=args.metric,
             strategy=args.strategy, max_evaluations=args.max_evaluations,
             timeout_seconds=args.fit_timeout, search_timeout_seconds=args.search_timeout,
             test_seed=args.test_seed, validation_seed=args.validation_seed,
@@ -78,6 +79,7 @@ def main(argv=None):
     if json.loads(destination.read_text()) != report:
         raise RuntimeError("Regression report readback mismatch.")
     print("Task: regression")
+    print("Optimize:", args.metric)
     print("Actual fits:", report["actual_fit_evaluations"])
     print("Actual provider calls:", report["actual_model_calls"])
     if report.get("uncertain_model_call_attempts"):

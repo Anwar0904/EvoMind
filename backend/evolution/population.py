@@ -1,3 +1,4 @@
+from backend.ml.selection_metrics import resolve_metric
 import json
 from copy import deepcopy
 from math import isfinite
@@ -20,8 +21,10 @@ def evaluate_population(
     random_seed: int,
     timeout_seconds: float,
     deadline_at: float | None = None,
+    selection_metric: str = "f1_macro",
 ) -> dict:
-    """Evaluate unique pipelines and rank successful results by macro F1."""
+    """Evaluate unique pipelines and rank successful results by the selected metric."""
+    selection_metric = resolve_metric("classification", selection_metric)
     if not pipelines:
         raise ValueError("A population must contain at least one pipeline.")
 
@@ -74,14 +77,14 @@ def evaluate_population(
                 timeout_seconds=worker_timeout,
             )
             metrics = diagnostics["metrics"]
-            score = metrics["f1_macro"]
+            score = metrics[selection_metric]
             if (
                 isinstance(score, bool)
                 or not isinstance(score, (int, float))
                 or not isfinite(score)
                 or not 0 <= score <= 1
             ):
-                raise ValueError("Invalid macro F1 returned by evaluation.")
+                raise ValueError("Invalid selection metric returned by evaluation.")
         except (TimeoutError, RuntimeError, ValueError, KeyError) as exc:
             failures.append({
                 "pipeline": pipeline,
@@ -102,7 +105,7 @@ def evaluate_population(
             "warnings": diagnostics.get("warnings", []),
         })
 
-    ranked.sort(key=lambda entry: entry["metrics"]["f1_macro"], reverse=True)
+    ranked.sort(key=lambda entry: entry["metrics"][selection_metric], reverse=True)
     result = {"ranked": ranked, "failures": failures}
     if deadline_at is not None:
         result["attempted_evaluations"] = attempted

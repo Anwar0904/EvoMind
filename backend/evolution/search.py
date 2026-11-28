@@ -1,3 +1,4 @@
+from backend.ml.selection_metrics import resolve_metric
 from copy import deepcopy
 from backend.evolution.llm_feedback import build_llm_feedback
 from backend.memory.storage import LocalMemoryStore
@@ -47,9 +48,11 @@ def run_population_search(
     search_space: dict | None = None,
     llm_scheduling: str = "legacy",
     llm_feedback_format: str = "legacy",
+    selection_metric: str = "f1_macro",
 ) -> dict:
     """Run bounded hybrid generations with an evaluation cache."""
 
+    selection_metric = resolve_metric("classification", selection_metric)
     if (
         not isinstance(llm_scheduling, str)
         or llm_scheduling not in {"legacy", "after_measured_feedback"}
@@ -127,6 +130,9 @@ def run_population_search(
         if llm_client is not None:
             llm_client = ClassificationSpaceClient(llm_client, search_space)
 
+    if selection_metric != "f1_macro":
+        objective = "Maximize validation accuracy"
+
     restored = None
     if resume_checkpoint is not None:
         if llm_client is not None:
@@ -152,6 +158,7 @@ def run_population_search(
                 "max_evaluations": max_evaluations,
                 "search_timeout_seconds": search_timeout_seconds,
                 "search_space": deepcopy(space_description),
+                "selection_metric": selection_metric,
             },
         )
 
@@ -250,11 +257,13 @@ def run_population_search(
 
                 previous = build_compact_llm_feedback(
                     list(measured.values()), list(failed.values()),
+                    **({} if selection_metric == "f1_macro" else {"selection_metric": selection_metric}),
                 )
                 proposal_options["feedback_format"] = "compact"
             else:
                 previous = build_llm_feedback(
                     list(measured.values()), list(failed.values()),
+                    **({} if selection_metric == "f1_macro" else {"selection_metric": selection_metric}),
                 )
             proposal_objective = " ".join((
                 objective,
@@ -341,6 +350,7 @@ def run_population_search(
                 random_seed=random_seed,
                 timeout_seconds=timeout_seconds,
                 **deadline_options,
+                **({} if selection_metric == "f1_macro" else {"selection_metric": selection_metric}),
             )
             new_evaluations = report.get(
                 "attempted_evaluations", len(pending)
@@ -364,7 +374,7 @@ def run_population_search(
             ],
         }
         active["ranked"].sort(
-            key=lambda entry: entry["metrics"]["f1_macro"],
+            key=lambda entry: entry["metrics"][selection_metric],
             reverse=True,
         )
         if (
@@ -378,7 +388,7 @@ def run_population_search(
             stop_reason = "search_timeout"
             break
 
-        survivors = select_survivors(active, count=survivor_count)
+        survivors = select_survivors(active, count=survivor_count, selection_metric=selection_metric)
         history.append({
             "generation": generation,
             "parents": deepcopy(parents),
@@ -414,6 +424,7 @@ def run_population_search(
                     {} if llm_feedback_format == "legacy"
                     else {"llm_feedback_format": llm_feedback_format}
                 ),
+                **({} if selection_metric == "f1_macro" else {"selection_metric": selection_metric}),
                 "completed_generations": generation,
                 "history": history,
                 "measured": list(measured.values()),
@@ -454,6 +465,7 @@ def run_population_search(
             {} if llm_feedback_format == "legacy"
             else {"llm_feedback_format": llm_feedback_format}
         ),
+        **({} if selection_metric == "f1_macro" else {"selection_metric": selection_metric}),
         "best_pipeline": deepcopy(survivors[0]["pipeline"]),
         "survivors": deepcopy(survivors),
         "history": history,

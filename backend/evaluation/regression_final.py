@@ -1,4 +1,5 @@
 """One reserved-test attempt per source/target/holdout in a local receipt store."""
+from backend.ml.selection_metrics import resolve_metric, metric_direction
 from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from backend.data.regression_csv import _prepare_regression_frame
 from backend.evolution.regression_search import _evaluate
+from backend.ml.selection_metrics import regression_rank_key
 from backend.ml.regression import GRIDS, GRID_NAME, candidates, validate_regression_pipeline
 
 
@@ -38,13 +40,17 @@ def _validate(report):
     """Check winner/ranking/accounting consistency; hashes are not signatures."""
     try:
         report = json.loads(_json(report))
+        metric = resolve_metric("regression", report["selection_metric"])
+        if report["selection_metric"] != metric:
+            raise ValueError("Invalid recorded selection metric.")
+        if report["controls"].get("selection_metric", "rmse") != metric:
+            raise ValueError("Selection metric differs from search controls.")
         if (report["schema_version"] != "1.0"
                 or report["mode"] != "bounded_csv_regression_search"
                 or report["task_type"] != "regression"
                 or report["status"] != "completed"
                 or report["strategy"] not in ("random", "mutation_only", "llm_guided")
-                or report["selection_metric"] != "rmse"
-                or report["selection_direction"] != "minimize"
+                or report["selection_direction"] != metric_direction(metric)
                 or report["reserved_test_evaluation"] != "not_performed"
                 or report["promotion_allowed"] is not False):
             raise ValueError("Require a completed, unevaluated regression search.")
@@ -69,7 +75,7 @@ def _validate(report):
                 completed.append(attempt)
             elif attempt["status"] != "failed":
                 raise ValueError("Invalid attempt status.")
-        ranked = sorted(completed, key=lambda a: (a["metrics"]["rmse"], _json(a["pipeline"])))
+        ranked = sorted(completed, key=lambda a: regression_rank_key(a, metric))
         if not ranked or result["ranked"] != ranked or result["best_pipeline"] != ranked[0]["pipeline"]:
             raise ValueError("Winner must match the development ranking.")
         provenance, controls = report["data_provenance"], report["controls"]
@@ -119,7 +125,7 @@ def evaluate_regression_final(csv_path, search_report, *, output_dir, timeout_se
         "source_search_sha256": _hash(report), "holdout_id": holdout_id,
         "pipeline": spec, "data_provenance": actual,
         "development_rows": len(dev), "test_rows": len(test),
-        "selection_metric": "validation_rmse", "test_used_for_selection": False,
+        "selection_metric": "validation_" + report["selection_metric"], "test_used_for_selection": False,
         "promotion_allowed": False, "model_exported": False,
         "timeout_seconds": timeout_seconds, "actual_model_calls": 0,
         "recorded_at": datetime.now(timezone.utc).isoformat(),

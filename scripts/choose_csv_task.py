@@ -1,5 +1,6 @@
 """Select a prediction target; EvoMind supplies task, typing and metric defaults."""
 import argparse
+from backend.ml.selection_metrics import METRICS, LABELS, resolve_metric, metric_direction
 from backend.data.task_suggestion import read_csv_preview, suggest_task, infer_feature_types
 
 
@@ -15,6 +16,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--csv', required=True)
     parser.add_argument('--max-evaluations', type=int, default=12)
+    parser.add_argument('--metric', choices=['f1_macro', 'accuracy', 'rmse', 'mae', 'r2'])
     parser.add_argument('--task', choices=['classification', 'regression'], help='Override task suggestion.')
     parser.add_argument('--numeric-columns', nargs='*', default=None,
                         help='Advanced: override automatic feature typing; omitted means automatic.')
@@ -66,19 +68,35 @@ def main(argv=None):
             numeric = args.numeric_columns
             if len(set(numeric)) != len(numeric) or any(n not in names or n == target for n in numeric):
                 raise ValueError('Numeric feature names must be unique, known, and exclude the target.')
+        selected_metric = resolve_metric(task, args.metric)
         while True:
-            metric = 'Macro-F1 (higher is better)' if task == 'classification' else 'RMSE (lower is better)'
+            direction = 'lower' if metric_direction(selected_metric) == 'minimize' else 'higher'
+            metric = f'{LABELS[selected_metric]} ({direction} is better)'
             print(f'\nTarget: {target} | Task: {task.title()} | Optimize: {metric}')
             print('Numeric features:', ', '.join(numeric) or '(none)')
             print('Categorical features:', ', '.join(n for n in names if n != target and n not in numeric) or '(none)')
             print(f'Search: {args.strategy}; at most {args.max_evaluations} fits. Task/type defaults are suggestions.')
-            action = input('Press Enter to start; type task to change task, or cancel to stop: ').strip().lower()
+            action = input('Press Enter to start; type metric or task to change, or cancel to stop: ').strip().lower()
+            if action == 'metric':
+                choices = METRICS[task]
+                print('Metrics:', ', '.join(choices), '| Recommended:', choices[0])
+                while True:
+                    value = input('Metric name (Enter = recommended; cancel = keep current): ').strip().lower()
+                    if value == 'cancel':
+                        break
+                    if not value or value in choices:
+                        selected_metric = value or choices[0]
+                        break
+                    print('Choose one of:', ', '.join(choices))
+                continue
             if action == 'task':
                 task = ask_task()
                 if task != 'cancel':
+                    selected_metric = resolve_metric(task)
                     continue
             if action in {'classification', 'regression'}:
                 task = action
+                selected_metric = resolve_metric(task)
                 continue
             if action not in {'', 'run', 'start'}:
                 print('Cancelled. No training started.')
@@ -92,7 +110,7 @@ def main(argv=None):
         return None
     from scripts.demo_csv_search import main as run_search
     options = ['--task', task, '--csv', args.csv, '--target', target,
-               '--strategy', args.strategy, '--max-evaluations', str(args.max_evaluations),
+               '--metric', selected_metric, '--strategy', args.strategy, '--max-evaluations', str(args.max_evaluations),
                '--numeric-columns', *numeric]
     if args.checkpoint or args.resume or args.pause_after is not None:
         if task != 'regression':

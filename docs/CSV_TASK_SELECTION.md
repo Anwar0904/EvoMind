@@ -48,3 +48,7 @@ SQLAlchemy was unavailable; the full web/backend integration suite was not run.
 
 See [CSV metric selection](CSV_METRIC_SELECTION.md) for the `--metric` option,
 recommended defaults, interactive setup, and saved-report compatibility.
+
+For regression setup followed by final evaluation and model export in one command,
+see [Guided CSV regression workflow](CSV_GUIDED_WORKFLOW.md). The existing setup
+command still performs search only; the complete workflow is an explicit opt-in.

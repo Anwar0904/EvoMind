@@ -12,7 +12,7 @@ from backend.experiments.provenance import collect_code_provenance
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main(argv=None):
+def main(argv=None, *, report_path=None):
     parser = argparse.ArgumentParser(description="Bounded CSV regression search with a selectable validation metric.")
     parser.add_argument("--csv", required=True, type=Path)
     parser.add_argument("--target", required=True)
@@ -71,11 +71,16 @@ def main(argv=None):
     report["code_provenance"] = collect_code_provenance(ROOT)
     report["search_environment"] = current_search_environment()
     report["recorded_at"] = datetime.now(timezone.utc).isoformat()
-    destination = ROOT / "artifacts/evaluations/csv_regression" / f"{uuid4()}.json"
+    destination = (Path(report_path) if report_path is not None else
+                   ROOT / "artifacts/evaluations/csv_regression" / f"{uuid4()}.json")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("x") as stream:
-        json.dump(report, stream, indent=2, allow_nan=False)
-        stream.write("\n")
+    if report_path is not None:
+        from backend.evaluation.csv_final import _write_final_receipt
+        _write_final_receipt(destination, report)
+    else:
+        with destination.open("x") as stream:
+            json.dump(report, stream, indent=2, allow_nan=False)
+            stream.write("\n")
     if json.loads(destination.read_text()) != report:
         raise RuntimeError("Regression report readback mismatch.")
     print("Task: regression")

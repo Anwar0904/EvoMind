@@ -208,7 +208,10 @@ def run_csv_final_evaluation(
     directory = Path(receipt_directory)
     directory.mkdir(parents=True, exist_ok=True)
     receipt_path = directory / (frozen.source_search_sha256 + ".json")
+    from backend.models.environment import current_model_environment
     receipt = {
+        "environment": current_model_environment(),
+        "implementation_sha256": classification_implementation(),
         "schema_version": "1.0",
         "mode": "csv_final_evaluation",
         "selection_metric": search_report.get("selection_metric", "f1_macro"),
@@ -356,3 +359,12 @@ def _validate_csv_search_result(snapshot):
         or result["best_metrics"] != eligible[0]["metrics"]
     ):
         raise ValueError("Random winner does not match evaluated ranking.")
+
+
+def classification_implementation():
+    """Training/parser identity recorded for newly evaluated CSV models."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    paths = ("backend/data/csv_preparation.py", "backend/ml/builder.py",
+             "backend/ml/validation.py", "contracts/pipeline.v1.schema.json")
+    return {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in paths}

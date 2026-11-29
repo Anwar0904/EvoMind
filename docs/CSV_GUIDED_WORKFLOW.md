@@ -97,8 +97,8 @@ PYTHONPATH="$PWD" .venv/bin/python -B scripts/predict_csv_regression.py \
 The exported artifact is a new development-only refit, not the fitted object
 used for final scoring. Displayed test metrics belong to final evaluation; the
 export does not rescore test data. Existing trust, source validation, holdout
-claims, resource caps and no-overwrite rules remain in force. No web upload,
-classification export, deployment or automatic external sharing is added.
+claims, resource caps and no-overwrite rules remain in force. This regression command does not handle classification export, web uploads,
+deployment or automatic external sharing. See the classification companion below.
 
 ## Validation
 
@@ -108,3 +108,10 @@ classification export, deployment or automatic external sharing is added.
 .venv/bin/python -m unittest discover -s tests -p 'test_csv_metric_selection.py' -v
 .venv/bin/python -m unittest discover -s tests -p 'test*regression*.py' -v
 ```
+
+## Classification companion command
+
+Classification now has its own complete command, documented in
+[Guided CSV classification workflow](CSV_CLASSIFICATION_WORKFLOW.md).
+Use `scripts/run_csv_classification_workflow.py` for classification. The
+regression command and its per-fit checkpoint support remain unchanged.

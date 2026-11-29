@@ -263,3 +263,11 @@ Validation:
 
 See [CSV metric selection](CSV_METRIC_SELECTION.md) for the `--metric` option,
 recommended defaults, interactive setup, and saved-report compatibility.
+
+## Guided complete workflow
+
+Use `scripts/run_csv_workflow.py --csv path/to/data.csv --run-dir artifacts/workflows/my-run`
+for interactive regression setup followed by search, final evaluation and model
+export. Saved progress supports `--run-dir artifacts/workflows/my-run --resume`.
+See [Guided CSV regression workflow](CSV_GUIDED_WORKFLOW.md) for existing-report
+reuse, pause/resume, receipt protections and prediction commands.

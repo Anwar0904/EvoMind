@@ -12,7 +12,7 @@ def ask_task():
         print('Please enter Classification or Regression.')
 
 
-def main(argv=None):
+def main(argv=None, *, search_runner=None, workflow=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--csv', required=True)
     parser.add_argument('--max-evaluations', type=int, default=12)
@@ -76,6 +76,8 @@ def main(argv=None):
             print('Numeric features:', ', '.join(numeric) or '(none)')
             print('Categorical features:', ', '.join(n for n in names if n != target and n not in numeric) or '(none)')
             print(f'Search: {args.strategy}; at most {args.max_evaluations} fits. Task/type defaults are suggestions.')
+            if workflow:
+                print('Workflow: regression search, one reserved-test evaluation, then model export.')
             action = input('Press Enter to start; type metric or task to change, or cancel to stop: ').strip().lower()
             if action == 'metric':
                 choices = METRICS[task]
@@ -108,7 +110,12 @@ def main(argv=None):
     except (ValueError, OSError) as exc:
         print(f'Cannot start: {exc}')
         return None
+    if workflow and task != 'regression':
+        raise ValueError('The complete guided workflow currently requires Regression. '
+                         'Use choose_csv_task.py for classification search.')
     from scripts.demo_csv_search import main as run_search
+    if search_runner is not None:
+        run_search = search_runner
     options = ['--task', task, '--csv', args.csv, '--target', target,
                '--metric', selected_metric, '--strategy', args.strategy, '--max-evaluations', str(args.max_evaluations),
                '--numeric-columns', *numeric]
@@ -132,6 +139,8 @@ def main(argv=None):
     try:
         return run_search(options)
     except ValueError as exc:
+        if workflow:
+            raise
         print(f'Search could not proceed: {exc}')
         print('Review the selected target and input data before retrying.')
         return None

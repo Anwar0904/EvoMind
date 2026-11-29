@@ -14,14 +14,16 @@ from backend.experiments.provenance import collect_code_provenance
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main(argv=None):
+def main(argv=None, *, report_path=None):
     import sys
     dispatch = argparse.ArgumentParser(add_help=False)
     dispatch.add_argument("--task", choices=("classification", "regression"), default="classification")
     task_args, argv = dispatch.parse_known_args(sys.argv[1:] if argv is None else argv)
     if task_args.task == "regression":
         from scripts.demo_csv_regression import main as regression_main
-        return regression_main(argv)
+        if report_path is None:
+            return regression_main(argv)
+        return regression_main(argv, report_path=report_path)
     parser = argparse.ArgumentParser(description="Run bounded CSV classification search.")
     parser.add_argument("--csv", type=Path, required=True)
     parser.add_argument("--target", required=True)
@@ -109,10 +111,14 @@ def main(argv=None):
     }
 
     encoded = json.dumps(report, indent=2, allow_nan=False)
-    destination = ROOT / "artifacts/evaluations/csv_search" / f"{uuid4()}.json"
+    destination = Path(report_path) if report_path is not None else ROOT / "artifacts/evaluations/csv_search" / f"{uuid4()}.json"
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("x", encoding="utf-8") as stream:
-        stream.write(encoded + "\n")
+    if report_path is not None:
+        from backend.evaluation.csv_final import _write_final_receipt
+        _write_final_receipt(destination, report)
+    else:
+        with destination.open("x", encoding="utf-8") as stream:
+            stream.write(encoded + "\n")
     if json.loads(destination.read_text(encoding="utf-8")) != report:
         raise RuntimeError("Saved CSV search report did not match readback.")
 

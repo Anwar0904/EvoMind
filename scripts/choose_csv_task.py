@@ -77,7 +77,8 @@ def main(argv=None, *, search_runner=None, workflow=False):
             print('Categorical features:', ', '.join(n for n in names if n != target and n not in numeric) or '(none)')
             print(f'Search: {args.strategy}; at most {args.max_evaluations} fits. Task/type defaults are suggestions.')
             if workflow:
-                print('Workflow: regression search, one reserved-test evaluation, then model export.')
+                workflow_task = 'regression' if workflow is True else workflow
+                print(f'Workflow: {workflow_task} search, one reserved-test evaluation, then model export.')
             action = input('Press Enter to start; type metric or task to change, or cancel to stop: ').strip().lower()
             if action == 'metric':
                 choices = METRICS[task]
@@ -110,9 +111,10 @@ def main(argv=None, *, search_runner=None, workflow=False):
     except (ValueError, OSError) as exc:
         print(f'Cannot start: {exc}')
         return None
-    if workflow and task != 'regression':
-        raise ValueError('The complete guided workflow currently requires Regression. '
-                         'Use choose_csv_task.py for classification search.')
+    workflow_task = 'regression' if workflow is True else workflow
+    if workflow and task != workflow_task:
+        raise ValueError(f'This workflow requires {workflow_task.title()}. '
+                         'Use the matching workflow command for the other task.')
     from scripts.demo_csv_search import main as run_search
     if search_runner is not None:
         run_search = search_runner

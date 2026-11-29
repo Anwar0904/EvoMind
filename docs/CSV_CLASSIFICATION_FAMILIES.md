@@ -23,3 +23,9 @@ study code keeps the original two-family grid.
 
 See [CSV metric selection](CSV_METRIC_SELECTION.md) for the `--metric` option,
 recommended defaults, interactive setup, and saved-report compatibility.
+
+## Guided workflow and saved models
+
+[Guided CSV classification workflow](CSV_CLASSIFICATION_WORKFLOW.md) connects
+setup, search, final evaluation and development-only model export. Predictions
+include class labels and probability columns in the recorded class order.

@@ -4,3 +4,6 @@ from backend.api.routes.health import router as health_router
 api_router=APIRouter()
 
 api_router.include_router(health_router,tags=["Health"],)
+from backend.api.routes.datasets import router as datasets_router
+
+api_router.include_router(datasets_router)

@@ -73,3 +73,8 @@ h3 { margin: 18px 0 4px; font-size: 12px; font-weight: 600; } h3 span { color: #
 .error { color: #9d253a; background: #fff1f2; border: 1px solid #f1ccd3; border-radius: 8px; padding: 14px; font-size: 13px; margin: 0; }
 footer { display: flex; justify-content: space-between; border-top: 1px solid #dce2eb; margin: 45px 0 0; padding: 20px 0 30px; font-size: 11px; color: #728299; }
 @media (max-width: 760px) { .shell { padding: 0 20px; } .topbar { height: 75px; gap: 10px; } .local-label { display: none; } .intro { padding-top: 32px; } .workspace-grid { grid-template-columns: 1fr; } .panel { padding: 22px; } .field-row { grid-template-columns: 1fr; } h1 { font-size: 35px; } footer { gap: 20px; } }
+
+/* Search controls use the same spacing and focus treatment as setup. */
+input[type="number"] { width: 100%; padding: .75rem; border: 1px solid #cbd5e1; border-radius: .5rem; font: inherit; }
+.search-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
+.search-actions button { padding: .65rem 1rem; border: 1px solid #cbd5e1; border-radius: .5rem; cursor: pointer; }

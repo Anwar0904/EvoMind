@@ -88,3 +88,46 @@ test('delete has no body and preserves 204 response', async () => {
   };
   assert.equal((await proxyDataset(new Request('http://localhost:3000/api/datasets/' + id, { method: 'DELETE' }), 'delete', id)).status, 204);
 });
+
+test('search forwards exact request without cookies; status GET has no body or caching', async () => {
+  const body = JSON.stringify({ request_id: id, confirmed: true });
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, `http://127.0.0.1:8000/api/v1/datasets/${id}/searches`);
+    assert.equal(options.method, 'POST');
+    assert.equal(new TextDecoder().decode(options.body), body);
+    assert.equal(options.headers.cookie, undefined);
+    return Response.json({ job_id: id, status: 'queued' }, { status: 202 });
+  };
+  process.env.API_BASE_URL = 'http://127.0.0.1:8000';
+  const result = await proxyDataset(req(body, { 'content-type': 'application/json', cookie: 'private' }), 'search', id);
+  assert.equal(result.status, 202);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, `http://127.0.0.1:8000/api/v1/searches/${id}`);
+    assert.equal(options.method, 'GET'); assert.equal(options.body, undefined);
+    assert.equal(options.cache, 'no-store'); assert.equal(options.redirect, 'error');
+    return Response.json({ status: 'completed' });
+  };
+  assert.equal((await proxyDataset(new Request('http://localhost:3000/api/searches/' + id), 'status', id)).status, 200);
+});
+test('configured browser origin works despite internal hostname; other origins stay blocked', async () => {
+  const previous = process.env.APP_ORIGIN;
+  try {
+    process.env.APP_ORIGIN = 'http://127.0.0.1:3000';
+    globalThis.fetch = async () => Response.json({ status: 'queued' }, { status: 202 });
+    assert.equal((await proxyDataset(req('{}', { origin: 'http://127.0.0.1:3000', 'content-type': 'application/json' }), 'search', id)).status, 202);
+    globalThis.fetch = () => assert.fail('Cross-origin request forwarded');
+    assert.equal((await proxyDataset(req('{}', { origin: 'https://evil.example' }), 'search', id)).status, 403);
+    assert.equal((await proxyDataset(req(), 'status', '../private')).status, 400);
+  } finally { if (previous === undefined) delete process.env.APP_ORIGIN; else process.env.APP_ORIGIN = previous; }
+});
+test('search errors retain HTTP status and lost-response guidance preserves retry identity', async () => {
+  for (const code of [404, 409, 422]) {
+    globalThis.fetch = async () => Response.json({ detail: [{ input: 'secret' }] }, { status: code });
+    const result = await proxyDataset(req('{}', { 'content-type': 'application/json' }), 'search', id);
+    assert.equal(result.status, code); assert.ok(!(await result.text()).includes('secret'));
+  }
+  globalThis.fetch = async () => { throw Error('private'); };
+  const result = await proxyDataset(req('{}', { 'content-type': 'application/json' }), 'search', id);
+  assert.match((await result.json()).detail, /same request/);
+});

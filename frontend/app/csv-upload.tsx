@@ -1,9 +1,10 @@
 'use client';
 
+import SearchPanel from './search-panel';
 import { useState, type FormEvent } from 'react';
 
 type Task = 'classification' | 'regression';
-type Dataset = { dataset_id: string; columns: string[]; row_count: number; size_bytes: number };
+type Dataset = { dataset_id: string; sha256: string; columns: string[]; row_count: number; size_bytes: number };
 type Setup = {
   target: string; task: Task | null; metric: string | null; metric_direction: string | null;
   numeric_columns: string[]; categorical_columns: string[]; notes: string[];
@@ -19,6 +20,7 @@ async function responseJSON(response: Response) {
 }
 
 export default function CsvUpload() {
+  const [searchLocked, setSearchLocked] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [target, setTarget] = useState('');
@@ -80,21 +82,21 @@ export default function CsvUpload() {
         <div className="section-heading"><span className="step">01</span><div><h2 id="upload-title">Bring your data</h2><p>Start with a CSV from your computer.</p></div></div>
         {!dataset ? <form onSubmit={upload}>
           <label className="file-picker" htmlFor="csv-file"><span className="file-icon" aria-hidden="true">↥</span><strong>Choose a CSV file</strong><span>UTF-8 · Up to 10 MiB · Up to 100,000 rows</span>
-            <input id="csv-file" type="file" accept=".csv,text/csv" required disabled={!!busy}
+            <input id="csv-file" type="file" accept=".csv,text/csv" required disabled={!!busy || searchLocked}
               onChange={e => { setFile(e.target.files?.[0] ?? null); setError(''); }} />
           </label>
-          <button className="primary" type="submit" disabled={!file || !!busy}>Upload CSV <span aria-hidden="true">→</span></button>
+          <button className="primary" type="submit" disabled={!file || !!busy || searchLocked}>Upload CSV <span aria-hidden="true">→</span></button>
         </form> : <div>
           <div className="uploaded"><div><strong className="wrap">{file?.name ?? 'Uploaded CSV'}</strong><p>{dataset.row_count.toLocaleString()} rows · {dataset.columns.length} columns · {(dataset.size_bytes / 1024).toFixed(1)} KiB</p></div><span className="badge">Uploaded</span></div>
           <p className="dataset-id">Dataset ID: {dataset.dataset_id}</p>
-          <button type="button" className="text-button" onClick={remove} disabled={!!busy}>Remove uploaded copy</button>
+          <button type="button" className="text-button" onClick={remove} disabled={!!busy || searchLocked}>Remove uploaded copy</button>
         </div>}
       </section>
 
       <section className={`panel ${!dataset ? 'waiting' : ''}`} aria-labelledby="setup-title">
         <div className="section-heading"><span className="step">02</span><div><h2 id="setup-title">Define your prediction</h2><p>Choose a target, then review EvoMind’s suggestions.</p></div></div>
         {!dataset ? <p className="empty-note">Upload a CSV to see its columns here.</p> : <form onSubmit={review}>
-          <fieldset disabled={!!busy}>
+          <fieldset disabled={!!busy || searchLocked}>
             <label htmlFor="target">What do you want to predict?</label>
             <select id="target" required value={target} onChange={e => { setTarget(e.target.value); setTask(''); setMetric(''); setNumeric(null); invalidate(); }}>
               <option value="">Select a target column</option>{dataset.columns.map(n => <option key={n} value={n}>{n}</option>)}
@@ -117,7 +119,8 @@ export default function CsvUpload() {
           </fieldset>
         </form>}
       </section>
-      <div aria-live="polite" role="status">{busy || notice ? <p className="notice">{busy || notice}</p> : null}</div>
+      <SearchPanel dataset={dataset} setup={setup} onLockedChange={setSearchLocked} />
+      <div aria-live="polite" role="status">{!searchLocked && (busy || notice) ? <p className="notice">{busy || notice}</p> : null}</div>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
 
@@ -130,7 +133,7 @@ export default function CsvUpload() {
         <h3>Categorical features <span>{setup.categorical_columns.length}</span></h3><p className="feature-list">{setup.categorical_columns.join(', ') || 'None'}</p>
         {setup.notes.length > 0 && <ul className="notes">{setup.notes.map((n, i) => <li key={i}>{n.replace('use --numeric-columns to override', 'use manual feature selection to override')}</li>)}</ul>}
       </>}
-      <div className="scope-note"><strong>Review only · No training started</strong><p>This page prepares your setup. Running a search and exporting a model are still available through the CLI.</p></div>
+      <div className="scope-note"><strong>Review first, then confirm your search</strong><p>Review does not start training. Search uses development data; reserved-test evaluation and model export remain separate CLI steps.</p></div>
       <p className="retention">Uploads stay on the API server until removed. Refreshing this page resets the form, but does not delete an upload.</p>
     </aside>
   </div>;

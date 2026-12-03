@@ -11,7 +11,7 @@ function error(status: number, detail: string) {
   return Response.json({ detail }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-export async function proxyDataset(request: Request, operation: 'upload' | 'setup' | 'delete', id?: string): Promise<Response> {
+export async function proxyDataset(request: Request, operation: 'upload' | 'setup' | 'delete' | 'search' | 'status', id?: string): Promise<Response> {
   const origin = request.headers.get('origin');
   const expectedOrigin = new URL(process.env.APP_ORIGIN ?? request.url).origin;
   if (origin && origin !== expectedOrigin) return error(403, 'Cross-origin requests are not allowed.');
@@ -19,7 +19,7 @@ export async function proxyDataset(request: Request, operation: 'upload' | 'setu
   const contentType = operation === 'upload' ? 'text/csv' : 'application/json';
   const limit = operation === 'upload' ? CSV_LIMIT : JSON_LIMIT;
   let body: Uint8Array<ArrayBuffer> | undefined;
-  if (operation !== 'delete') {
+  if (operation !== 'delete' && operation !== 'status') {
     if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== contentType) return error(415, `Use ${contentType}.`);
     if ((request.headers.get('content-encoding') ?? 'identity') !== 'identity') return error(415, 'Compressed requests are not supported.');
     const length = request.headers.get('content-length');
@@ -47,11 +47,12 @@ export async function proxyDataset(request: Request, operation: 'upload' | 'setu
     let offset = 0;
     for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
   }
-  const suffix = operation === 'upload' ? '' : `/${id}${operation === 'setup' ? '/setup' : ''}`;
+  const suffix = operation === 'upload' ? '' : `/${id}${operation === 'setup' ? '/setup' : operation === 'search' ? '/searches' : ''}`;
+  const path = operation === 'status' ? `/searches/${id}` : `/datasets${suffix}`;
   try {
-    const upstream = await fetch(`${apiBase()}/api/v1/datasets${suffix}`, {
-      method: operation === 'delete' ? 'DELETE' : 'POST',
-      headers: operation === 'delete' ? {} : { 'Content-Type': contentType },
+    const upstream = await fetch(`${apiBase()}/api/v1${path}`, {
+      method: operation === 'status' ? 'GET' : operation === 'delete' ? 'DELETE' : 'POST',
+      headers: operation === 'delete' || operation === 'status' ? {} : { 'Content-Type': contentType },
       body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30000),
     });
     if (upstream.status === 204) return new Response(null, { status: 204 });
@@ -61,6 +62,6 @@ export async function proxyDataset(request: Request, operation: 'upload' | 'setu
     if (!upstream.ok) return error(upstream.status, typeof result.detail === 'string' ? result.detail : 'Invalid setup. Check the target, task, metric and feature choices.');
     return Response.json(result, { status: upstream.status, headers: { 'Cache-Control': 'no-store' } });
   } catch {
-    return error(502, 'Cannot reach the API, or the request timed out. Check that it is running. An upload may have completed; avoid repeated retries.');
+    return error(502, operation === 'search' ? 'Submission could not be confirmed. Check status or retry this same request.' : operation === 'status' ? 'Status is unavailable. This does not mean the search stopped.' : 'Cannot reach the API, or the request timed out. Check that it is running. An upload may have completed; avoid repeated retries.');
   }
 }

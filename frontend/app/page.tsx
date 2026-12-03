@@ -1,62 +1,17 @@
-type HealthResponse={
-  status: string;
-  service: string;
-}
+import Link from 'next/link';
+import CsvUpload from './csv-upload';
+import { apiBase } from '@/lib/dataset-proxy';
 
-async function getApiHealth(): Promise<HealthResponse | null> {
-  const apiBaseUrl=process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
-  try {
-    const response=await fetch(`${apiBaseUrl}/api/v1/health`,{cache:"no-store"})
-    if (!response.ok){
-      return null;
-    }
-    return response.json();
-  } catch {
-    return null;
-  }
-  
-}
 export default async function Home() {
-  const health = await getApiHealth();
-
-  return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <div className="w-full max-w-2xl space-y-6">
-        <div>
-          <p className="text-sm text-gray-500">EvoMind</p>
-
-          <h1 className="text-4xl font-semibold tracking-tight">
-            Web & Systems Foundation
-          </h1>
-
-          <p className="mt-3 text-gray-600">
-            LLM-guided evolutionary machine learning pipeline discovery
-            and optimization.
-          </p>
-        </div>
-
-        <div className="rounded-xl border p-5">
-          <h2 className="font-medium">API Status</h2>
-
-          <div className="mt-3">
-            {health ? (
-              <div>
-                <p className="font-medium">Connected</p>
-                <p className="text-sm text-gray-600">
-                  {health.service} — {health.status}
-                </p>
-              </div>
-            ) : (
-              <div>
-                <p className="font-medium">Disconnected</p>
-                <p className="text-sm text-gray-600">
-                  EvoMind API could not be reached.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </main>
-  );
+  let connected = false;
+  try {
+    const response = await fetch(`${apiBase()}/api/v1/health`, { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+    connected = response.ok && (await response.json()).status === 'healthy';
+  } catch { /* The form remains usable if the API starts after page load. */ }
+  return <main className="shell">
+    <header className="topbar"><Link className="brand" href="/" aria-label="EvoMind home"><span className="brand-mark" aria-hidden="true">E</span>EvoMind</Link><span className="local-label">LOCAL WORKSPACE</span><span className={`connection ${connected ? 'connected' : ''}`}><span aria-hidden="true">●</span> API {connected ? 'connected' : 'unavailable'}</span></header>
+    <section className="intro"><p className="eyebrow">DATA → DISCOVERY</p><h1>Every model starts<br />with a good question.</h1><p className="intro-copy">Upload your dataset. Choose what to predict.<br className="desktop-break" /> Review the setup before you move to training.</p></section>
+    <CsvUpload />
+    <footer><span>EvoMind / CSV setup</span><span>Classification & regression</span></footer>
+  </main>;
 }

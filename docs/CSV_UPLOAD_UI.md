@@ -2,8 +2,9 @@
 
 The home page now provides CSV upload, target selection, task and metric review,
 automatic or manual feature typing, and removal of the uploaded copy. This is
-an advisory setup page: it never starts training or calls a model provider.
-The CLI workflows remain the way to run search, final evaluation and export.
+an advisory setup step: reviewing does not start training. A separate confirmed
+Start search step now queues training; see CSV_SEARCH_UI.md. Final evaluation
+and export remain CLI operations. No model provider is called by this page.
 
 ## Run on your Mac
 
@@ -20,7 +21,7 @@ In a second terminal:
 ```bash
 cd "$HOME/Downloads/EvoMind/frontend"
 npm ci
-npm run dev -- --hostname 127.0.0.1 --port 3000
+APP_ORIGIN="http://127.0.0.1:3000" npm run dev -- --hostname 127.0.0.1 --port 3000
 ```
 
 Open http://127.0.0.1:3000. Upload demo_inputs/classification.csv, select class
@@ -77,3 +78,7 @@ The eight Node tests execute the production proxy helper with mocked upstream
 responses: byte preservation, destination, UUID/origin checks, content type and
 size caps including streamed input, setup forwarding, safe errors, and deletion.
 They do not claim model performance or end-to-end browser coverage.
+
+
+Search submission and status are now available after setup review. See
+[CSV search UI](CSV_SEARCH_UI.md) for worker startup, confirmation and retry behavior.

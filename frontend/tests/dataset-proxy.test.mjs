@@ -131,3 +131,27 @@ test('search errors retain HTTP status and lost-response guidance preserves retr
   const result = await proxyDataset(req('{}', { 'content-type': 'application/json' }), 'search', id);
   assert.match((await result.json()).detail, /same request/);
 });
+
+test('results GET uses fixed destination without body or credentials', async () => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'http://127.0.0.1:8000/api/v1/searches/' + id + '/results');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.body, undefined);
+    assert.deepEqual(options.headers, {});
+    assert.equal(options.cache, 'no-store');
+    return Response.json({ score_scope: 'validation', candidates: [] });
+  };
+  delete process.env.API_BASE_URL;
+  const response = await proxyDataset(new Request('http://localhost:3000/api/searches/' + id + '/results', { headers: { cookie: 'private=value' } }), 'results', id);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+});
+
+test('results unavailable response preserves status and never submits', async () => {
+  globalThis.fetch = async (_url, options) => {
+    assert.equal(options.method, 'GET');
+    return Response.json({ detail: 'Results require a completed search.' }, { status: 409 });
+  };
+  const response = await proxyDataset(new Request('http://localhost:3000/api/searches/' + id + '/results'), 'results', id);
+  assert.equal(response.status, 409);
+});

@@ -1,4 +1,5 @@
 'use client';
+import SearchResults from './search-results';
 
 import { useEffect, useRef, useState } from 'react';
 import { makeSubmission, parseSubmission, parseJob, storageKey, terminal, type SearchSetup, type Submission, type Job } from '../lib/search-state';
@@ -106,7 +107,8 @@ export default function SearchPanel({ dataset, setup, onLockedChange }: {
         <p>Reserved test: not evaluated.</p>
       </div>
       {job && terminal(job.status) ? <>
-        <p>{job.status === 'completed' ? 'The search report is saved on the API server. Results viewing and model export are not available on this page yet.' : 'This attempt ended. It will not automatically restart.'}</p>
+        <p>{job.status === 'completed' ? 'The search report is saved on the API server. Model export remains a separate CLI step.' : 'This attempt ended. It will not automatically restart.'}</p>
+        {job.status === 'completed' && <SearchResults key={submission.settings.request_id} jobId={submission.settings.request_id} />}
         <button className="primary" type="button" disabled={sending} onClick={clear}>Prepare another search</button>
       </> : <div className="search-actions">
         <button type="button" disabled={sending} onClick={() => setPollVersion(v => v + 1)}>Check status</button>

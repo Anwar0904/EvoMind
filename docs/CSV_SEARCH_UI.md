@@ -1,8 +1,7 @@
 # CSV search in the browser
 
 This adds an explicit Start search step after upload and setup review. The existing
-CSV search API and its separate local worker must be running. No backend or
-dependency changes are included. macOS/Linux worker support is unchanged.
+CSV search API and its separate local worker must be running. macOS/Linux worker support is unchanged.
 
 ## Start locally
 
@@ -60,7 +59,7 @@ create distinct requests; this UI is not a global queue manager.
 
 Refreshing or closing the page never cancels server work. Removing an original
 upload later does not delete queued snapshots or reports. Server-side retention,
-authentication, cancellation, report viewing and downloads are not added here.
+authentication, cancellation and downloads are not added here.
 
 ## Validation
 
@@ -76,3 +75,5 @@ request preservation, safe failures, strict saved request validation, budget and
 metric compatibility, and status identity/count checks. Manual/browser checks:
 confirmation before training; changed setup requires confirmation; lost response
 and refresh preserve request ID; queued/running/terminal states; narrow viewport.
+
+Completed jobs now display validation results; see [CSV_SEARCH_RESULTS.md](CSV_SEARCH_RESULTS.md).

@@ -45,3 +45,18 @@ def status(job_id: UUID, jobs: Path = Depends(search_root)):
         raise HTTPException(404, 'Search not found.') from None
     except (OSError, ValueError, KeyError, TypeError):
         raise HTTPException(503, 'Search status is unavailable.') from None
+
+
+@router.get('/searches/{job_id}/results')
+def search_results(job_id: UUID, jobs: Path = Depends(search_root)):
+    from fastapi.responses import JSONResponse
+    from backend.jobs.search_results import results, ResultsNotReady
+    try:
+        return JSONResponse(results(job_dir(jobs, job_id)),
+                            headers={'Cache-Control': 'no-store'})
+    except ResultsNotReady:
+        raise HTTPException(409, 'Results require a completed search.') from None
+    except FileNotFoundError:
+        raise HTTPException(404, 'Search not found.') from None
+    except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError, AttributeError):
+        raise HTTPException(503, 'Search results are unavailable or inconsistent.') from None

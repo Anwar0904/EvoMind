@@ -2,7 +2,8 @@
 
 This local macOS/Linux API explicitly evaluates the frozen winner of a completed
 CSV search on its reserved test partition. It does not run a search, change the
-winner, export a model, or authorize promotion. The frontend is unchanged.
+winner, export a model, or authorize promotion. Browser controls are documented
+in CSV_FINAL_EVALUATION_UI.md.
 
 ## Endpoints
 
@@ -13,10 +14,10 @@ winner, export a model, or authorize promotion. The frontend is unchanged.
   are rejected. No source, pipeline, metric, timeout, or receipt path is accepted.
 
 POST is synchronous: allow up to 90 seconds for the isolated worker, including
-startup and preparation. Its single final fit has a 60-second timeout. Run the
-API directly for this milestone; the existing frontend proxy has a shorter
-request timeout and does not expose this endpoint. No additional queue worker
-is needed for final evaluation. A completed search must already exist.
+startup and preparation. Its single final fit has a 60-second timeout. The
+frontend final-evaluation proxy allows 120 seconds; other proxy operations retain
+their shorter deadline. No additional queue worker is needed for final
+evaluation. A completed search must already exist.
 
 Responses have `Cache-Control: no-store`. They contain job ID, task, status,
 `score_scope: reserved_test`, final metrics (only after validated completion),

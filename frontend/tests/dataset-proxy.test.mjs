@@ -155,3 +155,48 @@ test('results unavailable response preserves status and never submits', async ()
   const response = await proxyDataset(new Request('http://localhost:3000/api/searches/' + id + '/results'), 'results', id);
   assert.equal(response.status, 409);
 });
+
+test('final evaluation GET is read only; POST requires exact confirmation and gets a longer deadline', async () => {
+  const timeouts = [];
+  const originalTimeout = AbortSignal.timeout;
+  AbortSignal.timeout = ms => { timeouts.push(ms); return new AbortController().signal; };
+  try {
+    let calls = 0;
+    globalThis.fetch = async (url, options) => {
+      calls++;
+      assert.equal(new URL(url).pathname, `/api/v1/searches/${id}/final-evaluation`);
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.headers.cookie, undefined);
+      if (options.method === 'GET') assert.equal(options.body, undefined);
+      else assert.deepEqual(JSON.parse(new TextDecoder().decode(options.body)), { confirmed: true });
+      return Response.json({ status: 'completed' });
+    };
+    const request = body => req(body, { 'content-type': 'application/json', cookie: 'secret' });
+    for (const body of ['{}', '{"confirmed":false}', '{"confirmed":1}', '{"confirmed":true,"path":"/private"}', 'null', 'broken']) {
+      assert.equal((await proxyDataset(request(body), 'final-start', id)).status, 422);
+    }
+    assert.equal(calls, 0);
+    assert.equal((await proxyDataset(new Request('http://localhost:3000/api/searches'), 'final-status', id)).status, 200);
+    assert.equal((await proxyDataset(request('{"confirmed":true}'), 'final-start', id)).status, 200);
+    assert.deepEqual(timeouts, [30000, 120000]);
+    assert.equal(calls, 2);
+    assert.equal((await proxyDataset(request('{"confirmed":true}'), 'final-start', '../bad')).status, 400);
+    assert.equal((await proxyDataset(req('{"confirmed":true}', { 'content-type': 'application/json', origin: 'https://evil.example' }), 'final-start', id)).status, 403);
+    assert.equal(calls, 2);
+  } finally { AbortSignal.timeout = originalTimeout; }
+});
+
+test('final errors preserve HTTP status and lost responses direct users to GET without retrying POST', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('secret backend path'); };
+  const response = await proxyDataset(req('{"confirmed":true}', { 'content-type': 'application/json' }), 'final-start', id);
+  assert.equal(calls, 1);
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).detail, /Check saved final status/);
+  globalThis.fetch = async () => Response.json({ detail: 'private internals' }, { status: 503 });
+  const failed = await proxyDataset(new Request('http://localhost:3000'), 'final-status', id);
+  assert.equal(failed.status, 503);
+  assert.equal(failed.headers.get('cache-control'), 'no-store');
+  assert.doesNotMatch(await failed.text(), /private internals/);
+});

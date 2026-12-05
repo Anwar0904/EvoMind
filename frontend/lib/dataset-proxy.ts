@@ -11,15 +11,17 @@ function error(status: number, detail: string) {
   return Response.json({ detail }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-export async function proxyDataset(request: Request, operation: 'upload' | 'setup' | 'delete' | 'search' | 'status' | 'results', id?: string): Promise<Response> {
+export async function proxyDataset(request: Request, operation: 'upload' | 'setup' | 'delete' | 'search' | 'status' | 'results' | 'final-status' | 'final-start', id?: string): Promise<Response> {
   const origin = request.headers.get('origin');
   const expectedOrigin = new URL(process.env.APP_ORIGIN ?? request.url).origin;
   if (origin && origin !== expectedOrigin) return error(403, 'Cross-origin requests are not allowed.');
   if (operation !== 'upload' && (!id || !uuid.test(id))) return error(400, 'Invalid dataset ID.');
+  const finalOperation = operation === 'final-status' || operation === 'final-start';
+  const readOnly = operation === 'status' || operation === 'results' || operation === 'final-status';
   const contentType = operation === 'upload' ? 'text/csv' : 'application/json';
   const limit = operation === 'upload' ? CSV_LIMIT : JSON_LIMIT;
   let body: Uint8Array<ArrayBuffer> | undefined;
-  if (operation !== 'delete' && operation !== 'status' && operation !== 'results') {
+  if (operation !== 'delete' && !readOnly) {
     if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== contentType) return error(415, `Use ${contentType}.`);
     if ((request.headers.get('content-encoding') ?? 'identity') !== 'identity') return error(415, 'Compressed requests are not supported.');
     const length = request.headers.get('content-length');
@@ -47,21 +49,28 @@ export async function proxyDataset(request: Request, operation: 'upload' | 'setu
     let offset = 0;
     for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
   }
+  if (operation === 'final-start') {
+    try {
+      const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+      if (!value || value.confirmed !== true || Object.keys(value).length !== 1) return error(422, 'Explicit final-evaluation confirmation is required.');
+    } catch { return error(422, 'Invalid final-evaluation confirmation.'); }
+  }
   const suffix = operation === 'upload' ? '' : `/${id}${operation === 'setup' ? '/setup' : operation === 'search' ? '/searches' : ''}`;
-  const path = operation === 'results' ? `/searches/${id}/results` : operation === 'status' ? `/searches/${id}` : `/datasets${suffix}`;
+  const path = finalOperation ? `/searches/${id}/final-evaluation` : operation === 'results' ? `/searches/${id}/results` : operation === 'status' ? `/searches/${id}` : `/datasets${suffix}`;
   try {
     const upstream = await fetch(`${apiBase()}/api/v1${path}`, {
-      method: (operation === 'status' || operation === 'results') ? 'GET' : operation === 'delete' ? 'DELETE' : 'POST',
-      headers: operation === 'delete' || operation === 'status' || operation === 'results' ? {} : { 'Content-Type': contentType },
-      body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30000),
+      method: readOnly ? 'GET' : operation === 'delete' ? 'DELETE' : 'POST',
+      headers: operation === 'delete' || readOnly ? {} : { 'Content-Type': contentType },
+      body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(operation === 'final-start' ? 120000 : 30000),
     });
     if (upstream.status === 204) return new Response(null, { status: 204 });
+    if (upstream.status >= 500 && finalOperation) return error(upstream.status, 'Final evaluation could not be confirmed. Check saved final status; preserve receipts and do not start another attempt.');
     if (upstream.status >= 500) return error(502, 'The API could not complete the request. Check the API terminal.');
     const result = await upstream.json();
     // Do not forward backend validation inputs (which may contain submitted values).
     if (!upstream.ok) return error(upstream.status, typeof result.detail === 'string' ? result.detail : 'Invalid setup. Check the target, task, metric and feature choices.');
     return Response.json(result, { status: upstream.status, headers: { 'Cache-Control': 'no-store' } });
   } catch {
-    return error(502, operation === 'search' ? 'Submission could not be confirmed. Check status or retry this same request.' : operation === 'results' ? 'Results are unavailable. Retry loading results; no training will start.' : operation === 'status' ? 'Status is unavailable. This does not mean the search stopped.' : 'Cannot reach the API, or the request timed out. Check that it is running. An upload may have completed; avoid repeated retries.');
+    return error(502, finalOperation ? 'Final evaluation is unavailable or the response was lost. Check saved final status; do not submit again.' : operation === 'search' ? 'Submission could not be confirmed. Check status or retry this same request.' : operation === 'results' ? 'Results are unavailable. Retry loading results; no training will start.' : operation === 'status' ? 'Status is unavailable. This does not mean the search stopped.' : 'Cannot reach the API, or the request timed out. Check that it is running. An upload may have completed; avoid repeated retries.');
   }
 }

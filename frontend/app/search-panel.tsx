@@ -1,5 +1,6 @@
 'use client';
 import SearchResults from './search-results';
+import FinalEvaluation from './final-evaluation';
 
 import { useEffect, useRef, useState } from 'react';
 import { makeSubmission, parseSubmission, parseJob, storageKey, terminal, type SearchSetup, type Submission, type Job } from '../lib/search-state';
@@ -8,6 +9,7 @@ export default function SearchPanel({ dataset, setup, onLockedChange }: {
   dataset: { dataset_id: string; sha256: string } | null;
   setup: SearchSetup | null; onLockedChange: (locked: boolean) => void;
 }) {
+  const [finalBusy, setFinalBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [submission, setSubmission] = useState<Submission | null>(null);
   const [job, setJob] = useState<Job | null>(null);
@@ -104,17 +106,18 @@ export default function SearchPanel({ dataset, setup, onLockedChange }: {
         <p>{job?.detail ?? 'Your request is saved. Checking whether the server accepted it.'}</p>
         {job?.status === 'queued' && <p>Keep the local search worker running. Queue waiting time is separate from the search limit.</p>}
         <p>Fits: {job?.actual_fit_evaluations ?? 'Available after completion'} · LLM calls: 0</p>
-        <p>Reserved test: not evaluated.</p>
+        <p>The development search did not evaluate the reserved test.</p>
       </div>
       {job && terminal(job.status) ? <>
         <p>{job.status === 'completed' ? 'The search report is saved on the API server. Model export remains a separate CLI step.' : 'This attempt ended. It will not automatically restart.'}</p>
         {job.status === 'completed' && <SearchResults key={submission.settings.request_id} jobId={submission.settings.request_id} />}
-        <button className="primary" type="button" disabled={sending} onClick={clear}>Prepare another search</button>
+        {job.status === 'completed' && <FinalEvaluation key={'final-' + submission.settings.request_id} jobId={submission.settings.request_id} task={submission.settings.task} onBusyChange={setFinalBusy} />}
+        <button className="primary" type="button" disabled={sending || finalBusy} onClick={clear}>Prepare another search</button>
       </> : <div className="search-actions">
         <button type="button" disabled={sending} onClick={() => setPollVersion(v => v + 1)}>Check status</button>
         <button type="button" disabled={sending} onClick={start}>{sending ? 'Submitting…' : 'Retry same request'}</button>
       </div>}
-      <button type="button" className="text-button" disabled={sending} onClick={() => { if (window.confirm("Forget this browser record? This does NOT cancel the server job. Starting another search may duplicate work. Keep the job ID before continuing.")) clear(); }}>Forget browser record</button>
+      <button type="button" className="text-button" disabled={sending || finalBusy} onClick={() => { if (window.confirm("Forget this browser record? This does NOT cancel the server job. Starting another search may duplicate work. Keep the job ID before continuing.")) clear(); }}>Forget browser record</button>
       <p className="help">Refreshing or closing this page does not cancel server work. This browser remembers one request, including target and column names, until you prepare another search.</p>
     </> : <>
       <fieldset disabled={!ready || !setup?.task || !setup?.metric || storageError || sending}>

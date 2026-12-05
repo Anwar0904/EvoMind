@@ -11,3 +11,7 @@ api_router.include_router(datasets_router)
 from backend.api.routes.searches import router as searches_router
 
 api_router.include_router(searches_router)
+
+from backend.api.routes.final_evaluation import router as final_evaluation_router
+
+api_router.include_router(final_evaluation_router)

@@ -133,7 +133,7 @@ export default function CsvUpload() {
         <h3>Categorical features <span>{setup.categorical_columns.length}</span></h3><p className="feature-list">{setup.categorical_columns.join(', ') || 'None'}</p>
         {setup.notes.length > 0 && <ul className="notes">{setup.notes.map((n, i) => <li key={i}>{n.replace('use --numeric-columns to override', 'use manual feature selection to override')}</li>)}</ul>}
       </>}
-      <div className="scope-note"><strong>Review first, then confirm your search</strong><p>Review does not start training. Search uses development data; final evaluation requires separate confirmation after search. Model export remains a CLI step.</p></div>
+      <div className="scope-note"><strong>Review first, then confirm your search</strong><p>Review does not start training. Search uses development data; final evaluation requires separate confirmation after search. After final evaluation, export and download your model here.</p></div>
       <p className="retention">Uploads stay on the API server until removed. Refreshing this page resets the form, but does not delete an upload.</p>
     </aside>
   </div>;

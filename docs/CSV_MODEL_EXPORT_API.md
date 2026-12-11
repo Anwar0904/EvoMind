@@ -3,7 +3,7 @@
 After a completed search and valid completed final-evaluation receipt, explicitly
 confirm a development-only refit to create a downloadable model bundle. This API
 uses the existing classification/regression exporters and their serialization
-roundtrip checks. There is no frontend export control in this change.
+roundtrip checks. Browser export controls are documented in CSV_MODEL_EXPORT_UI.md.
 
 ## Endpoints
 
@@ -29,7 +29,7 @@ test, changes the winning pipeline, or calls an LLM. The prior final-test scores
 belong to final evaluation; they do not measure this new fitted artifact.
 Existing search/final receipts and their `model_exported: false` flags remain
 historical records of those operations. Use `/model-export` for export status;
-this milestone does not update the browser UI.
+the browser reads this status separately from final evaluation.
 
 Completed status includes `actual_export_fit_evaluations: 1`,
 `actual_model_calls: 0`, `training_scope: "development_only"`,

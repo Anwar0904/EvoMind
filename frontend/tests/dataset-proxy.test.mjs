@@ -200,3 +200,106 @@ test('final errors preserve HTTP status and lost responses direct users to GET w
   assert.equal(failed.headers.get('cache-control'), 'no-store');
   assert.doesNotMatch(await failed.text(), /private internals/);
 });
+
+test('export POST requires exact confirmation; status GET cannot start work', async () => {
+  let calls = 0;
+  globalThis.fetch = async (url, options) => {
+    calls++;
+    assert.equal(new URL(url).pathname, `/api/v1/searches/${id}/model-export`);
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.headers.cookie, undefined);
+    if (options.method === 'POST') assert.deepEqual(JSON.parse(new TextDecoder().decode(options.body)), {confirmed:true});
+    else { assert.equal(options.method, 'GET'); assert.equal(options.body,undefined); }
+    return Response.json({status:'not_started'});
+  };
+  for (const body of ['{}','{"confirmed":1}','{"confirmed":true,"path":"bad"}','null']) assert.equal((await proxyDataset(req(body, {'content-type':'application/json'}),'export-start',id)).status,422);
+  assert.equal(calls,0);
+  assert.equal((await proxyDataset(req('{"confirmed":true}',{'content-type':'application/json'}),'export-start',id)).status,200);
+  assert.equal((await proxyDataset(new Request('http://localhost:3000'),'export-status',id)).status,200);
+  assert.equal(calls,2);
+});
+test('model download preserves bytes, verifies hash and supplies safe attachment headers', async () => {
+  const {createHash} = await import('node:crypto');
+  const bytes = new Uint8Array([80,75,3,4,0,255,21]);
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  globalThis.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname,`/api/v1/searches/${id}/model-export/download`);
+    assert.equal(options.method,'GET'); assert.equal(options.body,undefined);
+    return new Response(bytes,{headers:{'Content-Type':'application/zip','X-Artifact-SHA256':hash,'Content-Disposition':'inline; filename="unsafe"','Set-Cookie':'secret'}});
+  };
+  const response = await proxyDataset(new Request('http://localhost:3000'),'export-download',id);
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()),bytes);
+  assert.equal(response.headers.get('x-artifact-sha256'),hash);
+  assert.equal(response.headers.get('content-disposition'),`attachment; filename="evomind-${id}.zip"`);
+  assert.equal(response.headers.get('x-content-type-options'),'nosniff');
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.equal(response.headers.get('set-cookie'),null);
+});
+test('invalid, oversized, corrupt and failed downloads are not delivered as models', async () => {
+  for (const headers of [ {'content-type':'text/html'}, {'content-type':'application/zip','x-artifact-sha256':'a'.repeat(64)}, {'content-type':'application/zip','x-artifact-sha256':'a'.repeat(64),'content-length':String(258*1024*1024)} ]) {
+    globalThis.fetch = async()=>new Response('private',{headers});
+    const response=await proxyDataset(new Request('http://localhost:3000'),'export-download',id);
+    assert.equal(response.status,502); assert.doesNotMatch(await response.text(),/private/);
+  }
+  let cancelled=false;
+  globalThis.fetch=async()=>new Response(new ReadableStream({pull(c){c.enqueue(new Uint8Array(32*1024*1024));},cancel(){cancelled=true;}}),{headers:{'content-type':'application/zip','x-artifact-sha256':'a'.repeat(64)}});
+  assert.equal((await proxyDataset(new Request('http://localhost:3000'),'export-download',id)).status,502);
+  assert.equal(cancelled,true);
+  for (const status of [409,503]) {
+    globalThis.fetch=async()=>new Response('private path',{status});
+    const response=await proxyDataset(new Request('http://localhost:3000'),'export-download',id);
+    assert.equal(response.status,status);assert.doesNotMatch(await response.text(),/private path/);
+  }
+});
+test('lost export response makes one request and directs recovery to saved status', async () => {
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;throw Error('private');};
+  const response=await proxyDataset(req('{"confirmed":true}',{'content-type':'application/json'}),'export-start',id);
+  assert.equal(calls,1);assert.match((await response.json()).detail,/Check saved export status/);
+});
+
+test('prediction CSV uses fixed endpoint, confirmation, raw bytes, and no cookies', async()=>{
+ let calls=0;
+ globalThis.fetch=async(url,options)=>{
+  calls++;assert.equal(new URL(url).pathname,`/api/v1/searches/${id}/predictions`);
+  assert.equal(options.method,'POST');assert.equal(options.headers['X-EvoMind-Predict-Confirmed'],'true');
+  assert.equal(options.headers.cookie,undefined);assert.equal(options.redirect,'error');
+  assert.equal(new TextDecoder().decode(options.body),'x\n2\n');
+  return Response.json({row_count:1,predictions:[2]});
+ };
+ assert.equal((await proxyDataset(req('x\n2\n'),'predict',id)).status,422);assert.equal(calls,0);
+ const response=await proxyDataset(req('x\n2\n',{'x-evomind-predict-confirmed':'true',cookie:'private'}),'predict',id);
+ assert.equal(response.status,200);assert.equal((await response.json()).row_count,1);assert.equal(calls,1);
+});
+test('prediction schema GET cannot run inference and uses a fixed path', async()=>{
+ globalThis.fetch=async(url,options)=>{
+  assert.equal(new URL(url).pathname,`/api/v1/searches/${id}/prediction-schema`);assert.equal(options.method,'GET');assert.equal(options.body,undefined);
+  return Response.json({feature_columns:['x']});
+ };
+ assert.equal((await proxyDataset(new Request('http://localhost:3000'),'prediction-schema',id)).status,200);
+});
+test('prediction rejects wrong origins, IDs, types and oversized CSV before inference', async()=>{
+ globalThis.fetch=()=>assert.fail('No upstream request allowed');
+ const headers={'x-evomind-predict-confirmed':'true'};
+ assert.equal((await proxyDataset(req('x',{...headers,origin:'https://evil.example'}),'predict',id)).status,403);
+ assert.equal((await proxyDataset(req('x',headers),'predict','../path')).status,400);
+ assert.equal((await proxyDataset(req('x',{...headers,'content-type':'application/zip'}),'predict',id)).status,415);
+ assert.equal((await proxyDataset(req('x',{...headers,'content-length':'10485761'}),'predict',id)).status,413);
+ let cancelled=false;
+ const stream=new ReadableStream({pull(c){c.enqueue(new Uint8Array(1024*1024));},cancel(){cancelled=true;}});
+ const request=new Request('http://localhost:3000',{method:'POST',body:stream,duplex:'half',headers:{...headers,'content-type':'text/csv'}});
+ assert.equal((await proxyDataset(request,'predict',id)).status,413);assert.equal(cancelled,true);
+});
+test('prediction response limits and failures never expose backend paths or auto-retry',async()=>{
+ globalThis.fetch=async()=>new Response('private traceback',{status:503});
+ let response=await proxyDataset(req('x',{'x-evomind-predict-confirmed':'true'}),'predict',id);
+ assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/private traceback/);
+ let cancelled=false;
+ globalThis.fetch=async()=>new Response(new ReadableStream({pull(c){c.enqueue(new Uint8Array(8*1024*1024));},cancel(){cancelled=true;}}));
+ response=await proxyDataset(new Request('http://localhost:3000'),'prediction-schema',id);
+ assert.equal(response.status,502);assert.equal(cancelled,true);
+ let calls=0;globalThis.fetch=async()=>{calls++;throw Error('secret');};
+ response=await proxyDataset(req('x',{'x-evomind-predict-confirmed':'true'}),'predict',id);
+ assert.equal(calls,1);assert.match((await response.json()).detail,/No automatic retry/);
+});

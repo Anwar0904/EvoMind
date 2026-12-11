@@ -1,4 +1,5 @@
 'use client';
+import ModelExport from './model-export';
 import { useEffect, useRef, useState } from 'react';
 import { canStartFinal, finalStorageKey, parseFinal, type FinalState } from '../lib/final-state';
 
@@ -6,6 +7,8 @@ const labels: Record<string, string> = { accuracy: 'Accuracy', f1_macro: 'Macro-
 export default function FinalEvaluation({ jobId, task, onBusyChange }: {
   jobId: string; task: string; onBusyChange: (busy: boolean) => void;
 }) {
+  const [exportBusy, setExportBusy] = useState(false);
+  function exportBusyChanged(value: boolean) { setExportBusy(value); onBusyChange(value); }
   const [state, setState] = useState<FinalState | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [attempted, setAttempted] = useState(true);
@@ -72,7 +75,7 @@ export default function FinalEvaluation({ jobId, task, onBusyChange }: {
       {state?.status === 'completed' && <>
         <dl className="summary-list">{Object.entries(state.test_metrics!).map(([key, value]) =>
           <div key={key}><dt>Reserved-test {labels[key]}</dt><dd>{value.toFixed(6)}</dd></div>)}</dl>
-        <p>Final fits: 1 · LLM calls: 0 · Model exported: No</p>
+        <p>Final fits: 1 · LLM calls: 0 · Model exported by final evaluation: No</p>
         <p className="help">Saved result loaded from the server. This is separate from the validation scores above.</p>
       </>}
       {state && ['reserved', 'failed', 'timed_out', 'blocked'].includes(state.status) &&
@@ -83,7 +86,8 @@ export default function FinalEvaluation({ jobId, task, onBusyChange }: {
       <button type="button" className="primary" disabled={!canStartFinal(state, confirmed, attempted, busy)} onClick={start}>Evaluate reserved test</button>
     </>}
     {state?.status === 'not_started' && attempted && <p className="help">This browser recorded an attempt, but the server has not confirmed it. Check status and the API terminal. This page will not submit again.</p>}
-    <div className="search-actions"><button type="button" disabled={busy} onClick={() => { setState(null); setConfirmed(false); setVersion(v => v + 1); }}>Check saved final status</button></div>
+    <div className="search-actions"><button type="button" disabled={busy || exportBusy} onClick={() => { setState(null); setConfirmed(false); setVersion(v => v + 1); }}>Check saved final status</button></div>
+    {state?.status === 'completed' && <ModelExport key={jobId} jobId={jobId} task={task} onBusyChange={exportBusyChanged} />}
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
 }

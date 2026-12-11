@@ -19,3 +19,7 @@ api_router.include_router(final_evaluation_router)
 from backend.api.routes.model_export import router as model_export_router
 
 api_router.include_router(model_export_router)
+
+from backend.api.routes.predictions import router as predictions_router
+
+api_router.include_router(predictions_router)

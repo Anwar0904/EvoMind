@@ -109,7 +109,7 @@ export default function SearchPanel({ dataset, setup, onLockedChange }: {
         <p>The development search did not evaluate the reserved test.</p>
       </div>
       {job && terminal(job.status) ? <>
-        <p>{job.status === 'completed' ? 'The search report is saved on the API server. Model export remains a separate CLI step.' : 'This attempt ended. It will not automatically restart.'}</p>
+        <p>{job.status === 'completed' ? 'The search report is saved on the API server. Complete final evaluation below, then export and download your model.' : 'This attempt ended. It will not automatically restart.'}</p>
         {job.status === 'completed' && <SearchResults key={submission.settings.request_id} jobId={submission.settings.request_id} />}
         {job.status === 'completed' && <FinalEvaluation key={'final-' + submission.settings.request_id} jobId={submission.settings.request_id} task={submission.settings.task} onBusyChange={setFinalBusy} />}
         <button className="primary" type="button" disabled={sending || finalBusy} onClick={clear}>Prepare another search</button>
